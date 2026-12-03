@@ -131,8 +131,9 @@ describe('CheckoutPage: real payment with Stripe (test mode)', () => {
     vi.mocked(startCheckout).mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' })
     renderPage()
 
-    const pay = await screen.findByRole('button', { name: /Pay RM 1,376 with Stripe/ })
+    const pay = await screen.findByRole('button', { name: /Pay RM 1,376/ })
     expect(screen.getByText(/4242 4242 4242 4242/)).toBeInTheDocument()
+    expect(screen.getByText(/FPX online banking or GrabPay/)).toBeInTheDocument()
     await userEvent.click(pay)
 
     expect(startCheckout).toHaveBeenCalledWith(RESERVATION)

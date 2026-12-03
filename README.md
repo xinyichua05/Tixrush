@@ -24,7 +24,7 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
 - **Browse concerts** with live "tickets left" counts.
 - **Choose a zone** (VIP, CAT 1, Rock Zone…). In seated zones, **pick exact seats on the map** or let TixRush choose the **best seats side by side**.
 - **Get tickets held for 10 minutes** while you pay, with a countdown. If you don't pay in time, or you cancel, they go back on sale automatically.
-- **Pay through Stripe Checkout** in test mode: card `4242 4242 4242 4242`, no real money.
+- **Pay through Stripe Checkout** in test mode, no real money: by card (`4242 4242 4242 4242`), **FPX** (Malaysian online banking) or **GrabPay**. Methods not switched on in the Stripe Dashboard fall back to card only.
 - **My tickets** shows paid, pending, expired and cancelled orders.
 - **Accounts with a real email:** signing up emails a 6-digit code, and the account only exists once the code comes back (5 tries, 15 minutes, a new code at most once a minute). **Forgot password** emails a one-time link that works for 30 minutes. (Known limit: a login made before the reset stays valid until its token expires, at most 1 hour.)
 - **Emails go through a background queue** (RabbitMQ → worker → [Resend](https://resend.com)), so nobody waits for an email to send, a failed send is retried, and an idempotency key stops a retry from sending it twice.
@@ -193,6 +193,7 @@ cd frontend; npm test; npm run lint
 | `REDIS_URL` | `redis://localhost:6379` | Stock counters, rate limits, waiting room, cache |
 | `RABBITMQ_URL` | `amqp://guest:guest@localhost:5672` | Order queue and payment-hold timer |
 | `STRIPE_SECRET_KEY` | *(empty: Stripe off)* | Test key `sk_test_…`; live keys are refused |
+| `STRIPE_PAYMENT_METHODS` | `card,fpx,grabpay` | What Stripe's page offers. **Switch FPX and GrabPay on** in the Stripe Dashboard → Settings → Payment methods (test mode first). Empty = whatever the Dashboard has on |
 | `STRIPE_WEBHOOK_SECRET` | *(empty: webhook off)* | Set when deployed, so Stripe can call `/api/payments/stripe/webhook` |
 | `FRONTEND_URL` | `http://localhost:5173` | Where Stripe sends the buyer back |
 | `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | dev values | **Change these before deploying** |

@@ -98,6 +98,9 @@ tixrush:
     # Where Stripe sends the buyer back to after paying.
     frontend-url: ${FRONTEND_URL:http://localhost:5173}
     currency: myr
+    # What Stripe's page offers: card, FPX (Malaysian online banking) and GrabPay. Each must be switched on
+    # in the Stripe Dashboard (Settings -> Payment methods); if Stripe refuses, we fall back to card only.
+    payment-methods: ${STRIPE_PAYMENT_METHODS:card,fpx,grabpay}
   # Emails (sign-up codes, password resets, tickets) go through RabbitMQ, then Resend.
   # No RESEND_API_KEY = emails are printed in the backend console instead (fine on your laptop).
   email:

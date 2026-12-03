@@ -30,7 +30,8 @@ public class PaymentConfig {
         }
         log.info("Payments: Stripe on (test mode). Webhooks: {}",
                 props.webhookSecret().isBlank() ? "off (the background check finds payments)" : "on");
-        return new StripeGateway(props.stripeSecretKey());
+        log.info("Payments: Stripe page offers {}", props.paymentMethods());
+        return new StripeGateway(props.stripeSecretKey(), props.paymentMethods());
     }
 
     /** No Stripe key: nothing is ever sent anywhere. */

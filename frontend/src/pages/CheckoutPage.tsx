@@ -178,12 +178,12 @@ export function CheckoutPage() {
                 {order.payWith === 'STRIPE' ? (
                   <>
                     <button type="button" className="btn btn-primary btn-xl" onClick={() => stripe.mutate()} disabled={paying || cancel.isPending}>
-                      <CreditCard size={20} /> {paying ? 'Opening Stripe…' : `Pay ${unitTotal(order)} with Stripe`}
+                      <CreditCard size={20} /> {paying ? 'Opening Stripe…' : `Pay ${unitTotal(order)}`}
                     </button>
                     {backFromStripe && <p className="muted small" role="status">Checking your payment with Stripe…</p>}
                     <p className="muted small pay-note">
-                      <ShieldCheck size={14} /> Secure payment by Stripe · <b>Test mode</b>: use card 4242 4242 4242 4242,
-                      any future date and any CVC. No real money is taken.
+                      <ShieldCheck size={14} /> Card, FPX online banking or GrabPay, securely by Stripe · <b>Test mode</b>: use
+                      card 4242 4242 4242 4242 (any future date and CVC), or pick any test bank for FPX. No real money is taken.
                     </p>
                   </>
                 ) : (
