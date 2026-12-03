@@ -68,6 +68,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/events/*/purchases").authenticated()
                         .requestMatchers("/api/orders/**").authenticated() // your own orders + pay
                         .requestMatchers("/api/rush-demo", "/api/rush-demo/**").authenticated() // Live Rush page
+                        // The door: gate staff scan tickets (admins may too).
+                        .requestMatchers("/api/gate/**").hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers("/api/events", "/api/events/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**", "/actuator/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

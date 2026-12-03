@@ -174,6 +174,30 @@ Authorization: Bearer {{userToken}}
 POST {{base}}/api/events/1/purchases?strategy=magic
 Authorization: Bearer {{userToken}}
 
+### ======================= GATE (gate staff + admins) =======================
+
+### Make a user gate staff (admin). They see the Gate page after logging in again.
+POST {{base}}/api/admin/staff
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "email": "user@test.com" }
+
+### Shows a gate can scan for
+GET {{base}}/api/gate/events
+Authorization: Bearer {{adminToken}}
+
+### Scan a ticket: paste the "qr" from GET /api/orders/{rid}/tickets. 1st -> ADMITTED, again -> ALREADY_USED
+POST {{base}}/api/gate/scan
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "payload": "TIX1.1.paste-the-code.paste-the-signature", "eventId": 1, "gate": "Gate A" }
+
+### A user (not staff) -> 403
+GET {{base}}/api/gate/events
+Authorization: Bearer {{userToken}}
+
 ### ======================= BENCHMARK ADMIN =======================
 
 ### Stats: sold / left / oversold -> 200

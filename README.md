@@ -35,7 +35,13 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
   - **Fastest click:** a "ticket war", where your place depends on how fast you click.
 - **Live numbers** for fans in line, served, holding a ticket, paid and missed out. Bots who don't pay in time lose their tickets back to the line.
 
+**At the door**
+- **Gate scanner (`/gate`)** for gate staff: the phone camera reads the ticket QR, and the screen turns green ("Welcome in") or red ("Already used · 19:42 · Gate A").
+- **Two gates can never let the same ticket in twice:** the database decides with one conditional `UPDATE … WHERE status = 'VALID'`, the same race guard as the payment hold. A test fires 100 simultaneous scans of one ticket from two gates and checks exactly one gets in.
+- Every scan, allowed or not, is logged for audit.
+
 **For admins**
+- **Gate staff:** make any account a STAFF member (the third role, next to USER and ADMIN) or turn it back.
 - **Create, edit and delete events**, with a poster image and ticket types.
 - **Venues** with zones and seating plans (rows × seats), reused across events.
 - **The Rush Visualizer** (http://localhost:8080/visualizer/, with `DEV_TOOLS=true`): fire thousands of simulated buyers at each of the 5 purchase versions and watch for overselling live.
@@ -202,6 +208,8 @@ cd frontend; npm test; npm run lint
 | `POST /api/orders/{rid}/checkout`, `POST /api/orders/{rid}/payment/check` | Logged in, own orders only (Stripe) |
 | `POST /api/payments/stripe/webhook` | Stripe (signature-checked) |
 | `GET/POST /api/rush-demo…` | Logged in (practice rush) |
+| `GET /api/gate/events`, `GET /api/gate/events/{id}/stats`, `POST /api/gate/scan` | Gate staff and admins |
+| `GET/POST/DELETE /api/admin/staff…` | Admin |
 | `POST/PUT/DELETE /api/events…`, `/api/venues…`, `/api/admin/…` | Admin |
 
 You can try the raw API with [backend/requests.http](backend/requests.http).

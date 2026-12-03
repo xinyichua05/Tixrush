@@ -1,4 +1,4 @@
-import { Flame, LayoutDashboard, Music, Ticket } from 'lucide-react'
+import { Flame, LayoutDashboard, Music, ScanLine, Ticket } from 'lucide-react'
 import { Link, NavLink } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { ThemeToggle } from './ThemeToggle'
@@ -18,7 +18,7 @@ export function Logo() {
 }
 
 export function Header() {
-  const { user, isAdmin } = useAuth()
+  const { user, isAdmin, canUseGate } = useAuth()
 
   return (
     <header className="site-header">
@@ -34,6 +34,11 @@ export function Header() {
           {user && (
             <NavLink to="/my-tickets">
               <Ticket size={16} /> <span>My tickets</span>
+            </NavLink>
+          )}
+          {canUseGate && (
+            <NavLink to="/gate">
+              <ScanLine size={16} /> <span>Gate</span>
             </NavLink>
           )}
           {isAdmin && (

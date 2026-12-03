@@ -1,6 +1,11 @@
 package com.tixrush.user;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
 
 import java.util.Optional;
 
@@ -14,4 +19,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
 
     boolean existsByEmail(String email);
+
+    List<User> findByRoleOrderByEmail(Role role);
+
+    /** Changes a user's role, but only if it's currently `from`. 1 = changed. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update User u set u.role = :to where u.id = :id and u.role = :from")
+    int changeRole(@Param("id") Long id, @Param("from") Role from, @Param("to") Role to);
 }

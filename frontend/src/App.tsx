@@ -5,6 +5,7 @@ import { AdminPage } from './pages/AdminPage'
 import { CheckoutPage } from './pages/CheckoutPage'
 import { EventPage } from './pages/EventPage'
 import { EventsPage } from './pages/EventsPage'
+import { GatePage } from './pages/GatePage'
 import { LoginPage } from './pages/LoginPage'
 import { MyTicketsPage } from './pages/MyTicketsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
       { path: 'rush', element: <Navigate to="/practice" replace /> }, // old link
       { path: 'my-tickets', element: <RequireAuth><MyTicketsPage /></RequireAuth> },
       { path: 'admin', element: <RequireAuth admin><AdminPage /></RequireAuth> },
+      { path: 'gate', element: <RequireAuth gate><GatePage /></RequireAuth> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

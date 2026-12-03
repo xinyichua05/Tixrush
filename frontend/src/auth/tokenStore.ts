@@ -55,7 +55,7 @@ export const tokenStore = {
 export interface JwtUser {
   id: string
   email: string
-  role: 'USER' | 'ADMIN'
+  role: 'USER' | 'ADMIN' | 'STAFF'
   expiresAt: number // ms since epoch
 }
 
@@ -68,7 +68,7 @@ export function parseJwt(token: string): JwtUser | null {
     const payload = token.split('.')[1]
     const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
     const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
-    const claims = JSON.parse(atob(padded)) as { sub: string; email: string; role: 'USER' | 'ADMIN'; exp: number }
+    const claims = JSON.parse(atob(padded)) as { sub: string; email: string; role: JwtUser['role']; exp: number }
     return { id: claims.sub, email: claims.email, role: claims.role, expiresAt: claims.exp * 1000 }
   } catch {
     return null

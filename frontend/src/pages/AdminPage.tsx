@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Armchair, CalendarDays, ChartBar, Flame, Map as MapIcon, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Armchair, CalendarDays, ChartBar, Flame, Map as MapIcon, Pencil, Plus, ScanLine, Trash2 } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { createEvent, deleteEvent, listEvents, removeEventImage, updateEvent, uploadEventImage } from '../api/events'
@@ -9,10 +9,11 @@ import { Dialog, ErrorMessage, Skeleton, StatCard } from '../components/ui'
 import { isSellingFast } from '../lib/events'
 import { formatDateTime, formatPrice } from '../lib/format'
 import { EventForm, type PictureChange } from './EventForm'
+import { StaffPanel } from './StaffPanel'
 import { VenuesPanel } from './VenuesPanel'
 
 type Editing = { mode: 'none' } | { mode: 'create' } | { mode: 'edit'; event: EventResponse }
-type Tab = 'events' | 'venues'
+type Tab = 'events' | 'venues' | 'staff'
 
 export function AdminPage() {
   const queryClient = useQueryClient()
@@ -56,7 +57,7 @@ export function AdminPage() {
       <div className="page-head">
         <div>
           <span className="eyebrow">Admin</span>
-          <h1>{tab === 'events' ? 'Events dashboard' : 'Venues'}</h1>
+          <h1>{tab === 'events' ? 'Events dashboard' : tab === 'venues' ? 'Venues' : 'Gate staff'}</h1>
         </div>
         {tab === 'events' && (
           <button type="button" className="btn btn-primary" onClick={() => setEditing({ mode: 'create' })}>
@@ -72,9 +73,13 @@ export function AdminPage() {
         <button type="button" role="tab" aria-selected={tab === 'venues'} className={`tab ${tab === 'venues' ? 'active' : ''}`} onClick={() => setTab('venues')}>
           <MapIcon size={15} /> Venues
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'staff'} className={`tab ${tab === 'staff' ? 'active' : ''}`} onClick={() => setTab('staff')}>
+          <ScanLine size={15} /> Gate staff
+        </button>
       </div>
 
       {tab === 'venues' && <VenuesPanel />}
+      {tab === 'staff' && <StaffPanel />}
       {tab === 'events' && (<>
 
       <div className="stats">

@@ -4,6 +4,8 @@ import { parseJwt, tokenStore, type JwtUser } from './tokenStore'
 export interface Auth {
   user: JwtUser | null
   isAdmin: boolean
+  /** Gate staff or an admin: may use the gate scanner (/gate). */
+  canUseGate: boolean
   /** Save the token from /api/auth/login or /register. */
   logIn: (token: string) => void
   logOut: () => void
@@ -34,6 +36,7 @@ export function useAuth(): Auth {
   return {
     user,
     isAdmin: user?.role === 'ADMIN',
+    canUseGate: user?.role === 'STAFF' || user?.role === 'ADMIN',
     logIn: (t: string) => tokenStore.set(t),
     logOut: () => tokenStore.clear(),
   }
