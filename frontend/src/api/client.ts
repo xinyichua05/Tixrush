@@ -70,6 +70,26 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}, is
   return data as T
 }
 
+/**
+ * A file download (e.g. the PDF tickets) that needs the login token, so a plain <a href> can't do it.
+ * Errors come back as ApiError, like apiFetch.
+ */
+export async function apiBlob(path: string): Promise<Blob> {
+  const token = tokenStore.get()
+  let response: Response
+  try {
+    response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  } catch {
+    throw new ApiError(0, "We can't connect right now. Please check your internet and try again.")
+  }
+  if (!response.ok) {
+    const data = safeJson(await response.text())
+    const problem = (typeof data === 'object' && data !== null ? data : {}) as ProblemDetail
+    throw new ApiError(response.status, problem.detail || fallbackMessage(response.status))
+  }
+  return response.blob()
+}
+
 /** Plain words for errors that came without a message from the server. */
 function fallbackMessage(status: number): string {
   if (status === 401) return 'Please log in to continue.'

@@ -3,12 +3,12 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getTickets } from '../api/tickets'
+import { downloadTicketsPdf, getTickets } from '../api/tickets'
 import type { OrderResponse, TicketResponse } from '../api/types'
 import { testQueryClient } from '../test/setup'
 import { TicketStub } from './TicketStub'
 
-vi.mock('../api/tickets', () => ({ getTickets: vi.fn() }))
+vi.mock('../api/tickets', () => ({ getTickets: vi.fn(), downloadTicketsPdf: vi.fn() }))
 const ticketsApi = vi.mocked(getTickets)
 
 const order: OrderResponse = {
@@ -35,6 +35,15 @@ describe('TicketStub', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Next ticket' }))
     expect(screen.getByText('Ticket 2 of 2')).toBeInTheDocument()
     expect(screen.getByText(/Used · .* · Gate A/)).toBeInTheDocument()
+  })
+
+  it('downloads all the tickets as one PDF', async () => {
+    ticketsApi.mockResolvedValue([ticket(1), ticket(2)])
+    vi.mocked(downloadTicketsPdf).mockResolvedValue()
+    renderStub(<TicketStub order={order} showQr />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /Download tickets \(PDF\)/ }))
+    expect(downloadTicketsPdf).toHaveBeenCalledWith(order.reservationId)
   })
 
   it('marks practice tickets and never shows a QR code', () => {

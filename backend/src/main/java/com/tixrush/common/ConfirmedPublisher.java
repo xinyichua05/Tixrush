@@ -28,6 +28,14 @@ public class ConfirmedPublisher {
         this.rabbit = rabbit;
     }
 
+    /**
+     * Fire and forget: no waiting for RabbitMQ's confirm. Only for messages that are nice to have
+     * (the "2 minutes left" reminder), where saving a network round trip matters more than a rare loss.
+     */
+    public void sendWithoutWaiting(String queue, Object message) {
+        rabbit.convertAndSend("", queue, message);
+    }
+
     /** queue = the queue's name (sent through the default exchange ""). id = shows up in errors/logs. */
     public void send(String queue, Object message, String id) {
         CorrelationData correlation = new CorrelationData(id);

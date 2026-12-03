@@ -22,6 +22,8 @@ public class EmailComposer {
         return switch (e.kind()) {
             case SIGNUP_CODE -> signupCode(e.to(), e.param("code"));
             case PASSWORD_RESET -> passwordReset(e.to(), e.param("link"));
+            case ORDER_CONFIRMED -> orderConfirmed(e);
+            case HOLD_EXPIRING -> holdExpiring(e);
         };
     }
 
@@ -62,7 +64,64 @@ public class EmailComposer {
         return new OutgoingEmail(to, subject, html, text);
     }
 
+    private OutgoingEmail orderConfirmed(EmailRequested e) {
+        String event = e.param("event");
+        String count = e.param("tickets");
+        String tickets = "1".equals(count) ? "1 ticket" : count + " tickets";
+        String subject = "Your tickets for " + event;
+        String text = """
+                You're going to %s!
+
+                When:    %s
+                Where:   %s
+                Tickets: %s
+
+                Your tickets are attached as a PDF, one page per person. They're also in the app:
+                %s
+
+                At the gate, show the QR code on your phone or on a printout. Each ticket lets one
+                person in, once.
+
+                Order %s
+                """.formatted(event, e.param("when"), e.param("venue"), tickets, e.param("link"), e.param("reservationId"));
+        String html = card("You're going to " + event + "!",
+                "<table style=\"border-collapse:collapse;margin:8px 0 4px;font-size:15px\">"
+                        + row("When", e.param("when")) + row("Where", e.param("venue")) + row("Tickets", tickets)
+                        + "</table>"
+                        + "<p>Your tickets are attached as a PDF, one page per person. They're also in the app:</p>"
+                        + button("See my tickets", e.param("link"))
+                        + "<p style=\"color:#666\">At the gate, show the QR code on your phone or on a printout. "
+                        + "Each ticket lets one person in, once.</p>"
+                        + "<p style=\"color:#999;font-size:12px;font-family:monospace\">Order " + esc(e.param("reservationId")) + "</p>");
+        return new OutgoingEmail(e.to(), subject, html, text);
+    }
+
+    private OutgoingEmail holdExpiring(EmailRequested e) {
+        String event = e.param("event");
+        String deadline = e.param("deadline");
+        String subject = "2 minutes left to pay for " + event;
+        String text = """
+                Your tickets for %s are still held for you, but only until %s (Malaysia time).
+
+                Pay now to keep them:
+                %s
+
+                After that they go back on sale for other fans.
+                """.formatted(event, deadline, e.param("link"));
+        String html = card("2 minutes left",
+                "<p>Your tickets for <strong>" + esc(event) + "</strong> are still held for you, but only until <strong>"
+                        + esc(deadline) + "</strong> (Malaysia time).</p>"
+                        + button("Pay now", e.param("link"))
+                        + "<p style=\"color:#666\">After that they go back on sale for other fans.</p>");
+        return new OutgoingEmail(e.to(), subject, html, text);
+    }
+
     // ------------------------------------------------------------------ building blocks
+
+    private static String row(String label, String value) {
+        return "<tr><td style=\"color:#666;padding:4px 16px 4px 0\">" + esc(label) + "</td>"
+                + "<td style=\"font-weight:700;padding:4px 0\">" + esc(value) + "</td></tr>";
+    }
 
     String card(String title, String body) {
         return """

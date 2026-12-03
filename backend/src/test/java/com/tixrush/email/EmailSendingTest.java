@@ -36,7 +36,7 @@ class EmailSendingTest {
         EmailListener listener = new EmailListener(composer, (email, key) -> {
             sent.add(email);
             keys.add(key);
-        });
+        }, List.of());
 
         listener.onEmail(new EmailRequested(EmailKind.SIGNUP_CODE, "fan@example.com", Map.of("code", "042917"), "signup-abc"));
 
@@ -55,6 +55,48 @@ class EmailSendingTest {
 
         assertThat(email.text()).contains("https://tixrush.test/reset-password?token=a&b=<x>");
         assertThat(email.html()).contains("token=a&amp;b=&lt;x&gt;").doesNotContain("<x>");
+    }
+
+    @Test
+    void worker_addsFilesFromAttachmentSources_beforeSending() {
+        List<OutgoingEmail> sent = new ArrayList<>();
+        EmailAttachments pdfs = request -> request.kind() == EmailKind.ORDER_CONFIRMED
+                ? List.of(new OutgoingEmail.Attachment("tickets.pdf", "application/pdf", new byte[] {1, 2}))
+                : List.of();
+        EmailListener listener = new EmailListener(composer, (email, key) -> sent.add(email), List.of(pdfs));
+
+        listener.onEmail(confirmed());
+        listener.onEmail(new EmailRequested(EmailKind.SIGNUP_CODE, "fan@example.com", Map.of("code", "111111"), "k"));
+
+        assertThat(sent.get(0).attachments()).extracting(OutgoingEmail.Attachment::filename).containsExactly("tickets.pdf");
+        assertThat(sent.get(1).attachments()).isEmpty();
+    }
+
+    @Test
+    void confirmationEmail_saysWhenWhereAndHowMany_andEscapesTheEventName() {
+        OutgoingEmail email = composer.compose(confirmed());
+
+        assertThat(email.subject()).isEqualTo("Your tickets for Rock & <Roll>");
+        assertThat(email.text()).contains("Sat 30 Jan 2027, 8:00 PM", "Axiata Arena", "2 tickets",
+                "https://tixrush.test/my-tickets", "3f2a9c1b");
+        assertThat(email.html()).contains("Rock &amp; &lt;Roll&gt;").doesNotContain("<Roll>");
+    }
+
+    @Test
+    void holdReminder_hasTheDeadlineAndAPayLink() {
+        OutgoingEmail email = composer.compose(new EmailRequested(EmailKind.HOLD_EXPIRING, "fan@example.com",
+                Map.of("event", "Neon Monsoon", "deadline", "8:42 PM", "link", "https://tixrush.test/orders/abc"), "hold-reminder-abc"));
+
+        assertThat(email.subject()).isEqualTo("2 minutes left to pay for Neon Monsoon");
+        assertThat(email.text()).contains("8:42 PM", "https://tixrush.test/orders/abc");
+        assertThat(email.html()).contains("Pay now", "href=\"https://tixrush.test/orders/abc\"");
+    }
+
+    private static EmailRequested confirmed() {
+        return new EmailRequested(EmailKind.ORDER_CONFIRMED, "fan@example.com", Map.of(
+                "reservationId", "3f2a9c1b-0000-4000-8000-000000000001", "event", "Rock & <Roll>",
+                "when", "Sat 30 Jan 2027, 8:00 PM", "venue", "Axiata Arena", "tickets", "2",
+                "link", "https://tixrush.test/my-tickets"), "order-confirmed-3f2a9c1b");
     }
 
     @Test

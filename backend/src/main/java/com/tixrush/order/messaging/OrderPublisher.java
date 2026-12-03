@@ -20,6 +20,7 @@ public class OrderPublisher {
     private final ConfirmedPublisher publisher;
     private final AmqpAdmin admin;
     private final Set<Long> declaredHoldQueues = ConcurrentHashMap.newKeySet();
+    private final Set<Long> declaredRemindQueues = ConcurrentHashMap.newKeySet();
 
     public OrderPublisher(ConfirmedPublisher publisher, AmqpAdmin admin) {
         this.publisher = publisher;
@@ -35,6 +36,26 @@ public class OrderPublisher {
     public void sendToHoldQueue(OrderRequested message) {
         ensureHoldQueue(message.holdSeconds());
         publisher.send(OrderQueues.holdName(message.holdSeconds()), message, message.reservationId().toString());
+    }
+
+    /**
+     * Step 2b: the "2 minutes left" timer (holds over 150 s only). Best effort: no waiting for the
+     * confirm, so the order worker isn't slowed down. A lost reminder just means no email.
+     */
+    public void sendToReminderQueue(OrderRequested message) {
+        long delay = OrderQueues.reminderDelay(message.holdSeconds());
+        if (delay <= 0) {
+            return;
+        }
+        if (declaredRemindQueues.add(delay)) {
+            try {
+                admin.declareQueue(OrderQueues.remindAfter(delay));
+            } catch (RuntimeException e) {
+                declaredRemindQueues.remove(delay);
+                throw e;
+            }
+        }
+        publisher.sendWithoutWaiting(OrderQueues.remindName(delay), message);
     }
 
     /**

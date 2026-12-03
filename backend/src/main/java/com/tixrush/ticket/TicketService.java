@@ -3,6 +3,8 @@ package com.tixrush.ticket;
 import com.tixrush.common.NotFoundException;
 import com.tixrush.event.Event;
 import com.tixrush.event.EventRepository;
+import com.tixrush.event.TicketType;
+import com.tixrush.event.TicketTypeRepository;
 import com.tixrush.order.Order;
 import com.tixrush.order.OrderRepository;
 import com.tixrush.seat.SeatLabel;
@@ -13,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -33,14 +36,17 @@ public class TicketService {
     private final OrderRepository orderRepository;
     private final EventRepository eventRepository;
     private final SeatRepository seatRepository;
+    private final TicketTypeRepository ticketTypeRepository;
 
     public TicketService(TicketRepository tickets, TicketSigner signer, OrderRepository orderRepository,
-                         EventRepository eventRepository, SeatRepository seatRepository) {
+                         EventRepository eventRepository, SeatRepository seatRepository,
+                         TicketTypeRepository ticketTypeRepository) {
         this.tickets = tickets;
         this.signer = signer;
         this.orderRepository = orderRepository;
         this.eventRepository = eventRepository;
         this.seatRepository = seatRepository;
+        this.ticketTypeRepository = ticketTypeRepository;
     }
 
     /**
@@ -76,6 +82,39 @@ public class TicketService {
         }
         ensureIssued(order);
         return tickets.forOrder(order.getId()).stream().map(this::toResponse).toList();
+    }
+
+    /** Your tickets as a PDF, one page each. Empty while the order is unpaid. */
+    @Transactional
+    public Optional<byte[]> myTicketsPdf(UUID reservationId, Long userId) {
+        Order order = orderRepository.findByReservationIdAndUserId(reservationId, userId)
+                .orElseThrow(() -> new NotFoundException("We couldn't find that order."));
+        return ticketsPdf(order);
+    }
+
+    /** The PDF for any paid order (the confirmation email attaches it). Empty if it gets no tickets. */
+    @Transactional
+    public Optional<byte[]> ticketsPdf(Order order) {
+        if (!getsTickets(order)) {
+            return Optional.empty();
+        }
+        ensureIssued(order);
+        List<TicketRepository.TicketRow> rows = tickets.forOrder(order.getId());
+        Event event = eventRepository.findById(order.getEventId()).orElse(null);
+        if (rows.isEmpty() || event == null) {
+            return Optional.empty();
+        }
+        String type = order.getTicketTypeId() == null ? null
+                : ticketTypeRepository.findById(order.getTicketTypeId()).map(TicketType::getName).orElse(null);
+        List<TicketPdf.Page> pages = rows.stream().map(t -> new TicketPdf.Page(event.getName(), event.getVenue(),
+                event.getStartsAt(), type, t.seatRow() == null ? null : "Row " + t.seatRow() + ", Seat " + t.seatNumber(),
+                t.seq(), rows.size(), t.code(), signer.sign(t.eventId(), t.code()), order.getReservationId())).toList();
+        return Optional.of(TicketPdf.render(pages));
+    }
+
+    /** "tixrush-tickets-3f2a9c1b.pdf" */
+    public static String pdfFileName(UUID reservationId) {
+        return "tixrush-tickets-" + reservationId.toString().substring(0, 8) + ".pdf";
     }
 
     private TicketResponse toResponse(TicketRepository.TicketRow t) {

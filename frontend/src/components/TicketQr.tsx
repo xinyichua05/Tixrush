@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
-import { getTickets } from '../api/tickets'
+import { toast } from 'sonner'
+import { ApiError } from '../api/client'
+import { downloadTicketsPdf, getTickets } from '../api/tickets'
 import { formatTime } from '../lib/format'
 import { formatSeats } from '../lib/seats'
 import { Skeleton } from './ui'
@@ -10,7 +12,7 @@ import { Skeleton } from './ui'
 /**
  * The real e-tickets of a paid order: one signed QR code per person (TIX1.<event>.<code>.<signature>),
  * with arrows to flip through them when the order has several. A ticket already scanned in at the
- * gate is greyed out and says when and where.
+ * gate is greyed out and says when and where. "PDF" saves them all to print or keep offline.
  */
 export function TicketQr({ reservationId }: { reservationId: string }) {
   const tickets = useQuery({ queryKey: ['tickets', reservationId], queryFn: () => getTickets(reservationId) })
@@ -47,6 +49,26 @@ export function TicketQr({ reservationId }: { reservationId: string }) {
           : t.status === 'VOID' ? 'Not valid' : 'Scan at the door'}
       </span>
       <span className="qr-code mono">{t.code.slice(0, 8).toUpperCase()}</span>
+      <PdfButton reservationId={reservationId} count={list.length} />
     </>
+  )
+}
+
+function PdfButton({ reservationId, count }: { reservationId: string; count: number }) {
+  const [busy, setBusy] = useState(false)
+  async function download() {
+    setBusy(true)
+    try {
+      await downloadTicketsPdf(reservationId)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't download your tickets. Please try again.")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button type="button" className="btn btn-ghost btn-sm qr-pdf" onClick={download} disabled={busy}>
+      <Download size={14} /> {busy ? 'Preparing…' : count > 1 ? 'Download tickets (PDF)' : 'Download ticket (PDF)'}
+    </button>
   )
 }

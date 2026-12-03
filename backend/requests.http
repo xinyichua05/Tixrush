@@ -205,6 +205,10 @@ Authorization: Bearer {{userToken}}
 GET {{base}}/api/orders/{{queueBuy.response.body.reservationId}}/tickets
 Authorization: Bearer {{userToken}}
 
+### The same tickets as a PDF, one page each (404 while unpaid). Paying also emails this PDF.
+GET {{base}}/api/orders/{{queueBuy.response.body.reservationId}}/tickets.pdf
+Authorization: Bearer {{userToken}}
+
 ### Unknown strategy -> 400
 POST {{base}}/api/events/1/purchases?strategy=magic
 Authorization: Bearer {{userToken}}

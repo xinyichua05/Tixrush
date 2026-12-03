@@ -25,10 +25,12 @@ public class OrderService {
     private final TicketRelease release;
     private final PaymentService paymentService;
     private final TicketService ticketService;
+    private final OrderEmails orderEmails;
 
     public OrderService(OrderRepository orderRepository, SeatRepository seatRepository, TicketRelease release,
-                        PaymentService paymentService, TicketService ticketService) {
+                        PaymentService paymentService, TicketService ticketService, OrderEmails orderEmails) {
         this.ticketService = ticketService;
+        this.orderEmails = orderEmails;
         this.orderRepository = orderRepository;
         this.seatRepository = seatRepository;
         this.release = release;
@@ -88,6 +90,7 @@ public class OrderService {
             };
         }
         ticketService.ensureIssued(order); // paid: the e-tickets (signed QR codes) exist from now on
+        orderEmails.orderConfirmed(order); // ...and are emailed as a PDF once this commits
         return withSeats(order);
     }
 

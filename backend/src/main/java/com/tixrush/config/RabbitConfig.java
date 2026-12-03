@@ -42,6 +42,16 @@ public class RabbitConfig {
     }
 
     @Bean
+    Queue orderReminderQueue() {
+        return OrderQueues.reminder();
+    }
+
+    @Bean
+    Queue orderReminderDeadLetterQueue() {
+        return QueueBuilder.durable(OrderQueues.REMINDER_DLQ).build();
+    }
+
+    @Bean
     Queue orderHoldQueue(OrderProperties props) {
         return OrderQueues.hold(props.paymentHold().toSeconds());
     }

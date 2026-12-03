@@ -7,6 +7,7 @@ import com.tixrush.event.Event;
 import com.tixrush.event.EventRepository;
 import com.tixrush.event.TicketTypeRepository;
 import com.tixrush.order.Order;
+import com.tixrush.order.OrderEmails;
 import com.tixrush.order.OrderRepository;
 import com.tixrush.seat.SeatLabel;
 import com.tixrush.seat.SeatRepository;
@@ -58,12 +59,14 @@ public class PaymentService {
     private final SeatRepository seatRepository;
     private final TransactionTemplate tx;
     private final TicketService ticketService;
+    private final OrderEmails orderEmails;
 
     public PaymentService(PaymentGateway gateway, PaymentRepository payments, PaymentProperties props,
                           OrderRepository orderRepository, EventRepository eventRepository,
                           TicketTypeRepository ticketTypeRepository, SeatRepository seatRepository,
-                          TransactionTemplate tx, TicketService ticketService) {
+                          TransactionTemplate tx, TicketService ticketService, OrderEmails orderEmails) {
         this.ticketService = ticketService;
+        this.orderEmails = orderEmails;
         this.gateway = gateway;
         this.payments = payments;
         this.props = props;
@@ -184,8 +187,12 @@ public class PaymentService {
             boolean ours = order != null && orderRepository.payIfPending(p.reservationId(), order.getUserId(), Instant.now()) == 1;
             if (ours) {
                 payments.finish(sessionId, PaymentRepository.PAID, status.paymentIntentId());
-                // Paid: create the e-tickets now (re-read: the UPDATE above changed the status).
-                orderRepository.findByReservationId(p.reservationId()).ifPresent(ticketService::ensureIssued);
+                // Paid: create the e-tickets now (re-read: the UPDATE above changed the status), and email
+                // them once this transaction has committed.
+                orderRepository.findByReservationId(p.reservationId()).ifPresent(paid -> {
+                    ticketService.ensureIssued(paid);
+                    orderEmails.orderConfirmed(paid);
+                });
                 log.info("Order {} paid with Stripe", p.reservationId());
             } else {
                 // Too late (expired / cancelled) or already paid on another page: the money goes straight back.

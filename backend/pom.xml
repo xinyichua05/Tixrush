@@ -76,6 +76,17 @@
 			<artifactId>stripe-java</artifactId>
 			<version>34.1.0</version>
 		</dependency>
+		<!-- PDF tickets: Apache PDFBox draws the pages, ZXing turns the signed code into a QR (both Apache-2.0) -->
+		<dependency>
+			<groupId>org.apache.pdfbox</groupId>
+			<artifactId>pdfbox</artifactId>
+			<version>3.0.7</version>
+		</dependency>
+		<dependency>
+			<groupId>com.google.zxing</groupId>
+			<artifactId>core</artifactId>
+			<version>3.5.3</version>
+		</dependency>
 		<!-- S3 client: stores pictures in object storage (Supabase Storage speaks the S3 protocol).
 		     The async Netty client isn't needed (we only make simple blocking calls), so it's left out. -->
 		<dependency>

@@ -29,6 +29,8 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
 - **Accounts with a real email:** signing up emails a 6-digit code, and the account only exists once the code comes back (5 tries, 15 minutes, a new code at most once a minute). **Forgot password** emails a one-time link that works for 30 minutes. (Known limit: a login made before the reset stays valid until its token expires, at most 1 hour.)
 - **Emails go through a background queue** (RabbitMQ → worker → [Resend](https://resend.com)), so nobody waits for an email to send, a failed send is retried, and an idempotency key stops a retry from sending it twice.
 - **Signed e-tickets:** every person on a paid order gets their own QR code, signed with an Ed25519 digital signature, so nobody can make a fake one.
+- **PDF tickets by email:** when an order is paid, the buyer gets a confirmation email with a PDF attached (one page per person, with a sharp vector QR that the gate scanner reads). The same PDF can be downloaded from the ticket.
+- **"2 minutes left" reminder:** a second RabbitMQ timer (a TTL queue, like the payment hold) emails anyone who still hasn't paid 2 minutes before their tickets go back on sale.
 
 **Practice rush**
 - **Three shows:** mega star, popular and indie, each with its own zones and crowd size.
@@ -198,7 +200,7 @@ cd frontend; npm test; npm run lint
 | `RESEND_API_KEY` | *(empty: emails are printed in the backend console)* | [Resend](https://resend.com) API key `re_…`. Required on a server |
 | `EMAIL_FROM` | `TixRush <onboarding@resend.dev>` | Sender. Resend's test sender only delivers to your own Resend account's email: to email anyone, verify a domain in Resend and use e.g. `TixRush <tickets@yourdomain.com>` |
 | `EMAIL_VERIFICATION` | `true` | `false` = sign up without the emailed code (the `bench` profile does this for k6). Refused on a server |
-| `PAYMENT_HOLD` | `10m` | How long an unpaid order holds its tickets (try `1m` to watch them come back) |
+| `PAYMENT_HOLD` | `10m` | How long an unpaid order holds its tickets (try `1m` to watch them come back). Holds over 2.5 minutes also get the "2 minutes left" email (try `3m` to see it after a minute) |
 | `STORAGE_BUCKET`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_URL` | *(empty: pictures in Postgres)* | S3-compatible object storage for pictures (Supabase Storage online) |
 | `DB_POOL_SIZE` | `20` | Max database connections (8 on the free server) |
 | `PORT` | `8080` | Set by the host online; also switches on the "no development secrets" check |
@@ -212,7 +214,7 @@ cd frontend; npm test; npm run lint
 | `POST /api/auth/password/forgot`, `POST /api/auth/password/reset` | Public |
 | `GET /api/events`, `GET /api/events/{id}`, `GET /api/events/{id}/ticket-types/{typeId}/seats` | Public |
 | `POST /api/events/{id}/purchases?strategy=queue` (optional `Idempotency-Key` header) | Logged in, max 5/min |
-| `GET /api/orders/mine`, `GET /api/orders/{rid}`, `POST /api/orders/{rid}/cancel`, `GET /api/orders/{rid}/tickets` | Logged in, own orders only |
+| `GET /api/orders/mine`, `GET /api/orders/{rid}`, `POST /api/orders/{rid}/cancel`, `GET /api/orders/{rid}/tickets`, `GET /api/orders/{rid}/tickets.pdf` | Logged in, own orders only |
 | `POST /api/orders/{rid}/checkout`, `POST /api/orders/{rid}/payment/check` | Logged in, own orders only (Stripe) |
 | `POST /api/payments/stripe/webhook` | Stripe (signature-checked) |
 | `GET/POST /api/rush-demo…` | Logged in (practice rush) |

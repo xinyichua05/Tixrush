@@ -211,7 +211,7 @@ export function CheckoutPage() {
           <div className="done-head">
             <PartyPopper size={40} className="grad-icon" />
             <h1>You're going!</h1>
-            <p className="muted">Your ticket is confirmed. Show this QR code at the door.</p>
+            <p className="muted">Your ticket is confirmed. Show this QR code at the door. We have also emailed it to you as a PDF.</p>
           </div>
           <TicketStub order={order} event={event} showQr />
           <div className="done-actions">

@@ -57,6 +57,11 @@ public class OrderCreateListener {
         //    If the DB step below fails, RabbitMQ redelivers and we send a 2nd timer:
         //    harmless, because expiring is "only if still PENDING_PAYMENT".
         publisher.sendToHoldQueue(message);
+        try {
+            publisher.sendToReminderQueue(message); // "2 minutes left" email timer (nice to have)
+        } catch (RuntimeException e) {
+            log.warn("Order {}: no hold reminder ({})", message.reservationId(), e.getMessage());
+        }
 
         // 2. Short transaction: insert the order + stock - 1, then commit right away.
         tx.executeWithoutResult(status -> {
