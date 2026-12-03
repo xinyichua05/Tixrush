@@ -4,7 +4,7 @@
 .site-header {
   position: sticky; top: 0; z-index: 30; height: var(--header-h);
   background: color-mix(in srgb, var(--bg) 72%, transparent);
-  backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
 .header-inner { height: 100%; display: flex; align-items: center; gap: 28px; }
@@ -44,7 +44,7 @@
 .btn-primary:hover:not(:disabled) { background-position: 100% 0; box-shadow: 0 16px 44px -12px rgba(255, 45, 117, 0.7); }
 .btn-ghost { background: transparent; color: var(--ink); border-color: var(--border-strong); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); }
-.btn-glass { background: var(--surface); color: var(--ink); border-color: var(--border); backdrop-filter: blur(10px); }
+.btn-glass { background: var(--surface); color: var(--ink); border-color: var(--border); }
 .btn-glass:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
 .btn-danger-solid { background: var(--bad); color: #fff; }
 .btn-sm { padding: 7px 13px; font-size: 13px; border-radius: 10px; }
@@ -136,12 +136,19 @@ input[type='datetime-local'] { color-scheme: inherit; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
   display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; font-size: 13px; font-weight: 500;
-  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff; backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff;
 }
 
 /* ============ poster ============ */
 .poster { position: relative; overflow: hidden; background: #1a1a24; }
 .poster-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Film grain. A tiny noise tile the browser draws once and reuses everywhere: much cheaper while
+   scrolling than an SVG filter per poster. */
+.poster-grain {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0.14; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
 /* An uploaded picture covers the frame (cropped to fit, centred); the generated art stays underneath. */
 .poster-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; object-position: center; }
 .poster-initials { font-family: var(--font-display); font-weight: 700; font-size: 120px; letter-spacing: -0.06em; }
@@ -161,14 +168,26 @@ input[type='datetime-local'] { color-scheme: inherit; }
 /* ============ event card ============ */
 .event-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 22px; }
 .event-card {
-  display: flex; flex-direction: column; overflow: hidden; color: var(--ink);
+  position: relative; display: flex; flex-direction: column; color: var(--ink);
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.25s;
+  box-shadow: var(--shadow); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.25s;
   animation: pop-in 0.4s ease-out both;
 }
-.event-card:hover { text-decoration: none; transform: translateY(-6px); border-color: var(--border-strong); box-shadow: var(--shadow-lg), 0 0 0 1px rgba(255, 45, 117, 0.25), 0 20px 50px -20px rgba(255, 45, 117, 0.45); }
+/* No overflow: hidden on the card (it would clip the glow below): the poster rounds its own top corners. */
+.event-card > .event-card-media { border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0; }
+/* The hover glow is drawn once and only fades in. Animating box-shadow instead would repaint the card
+   on every frame, which stutters when cards slide under the mouse while you scroll. */
+.event-card::after {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(255, 45, 117, 0.25), 0 20px 50px -20px rgba(255, 45, 117, 0.45);
+  opacity: 0; transition: opacity 0.25s;
+}
+.event-card:hover::after { opacity: 1; }
+.event-card.is-skeleton::after { display: none; }
+.event-card:hover { text-decoration: none; transform: translateY(-6px); border-color: var(--border-strong); }
 .event-card:hover .poster-svg { transform: scale(1.06); }
-.event-card .poster-svg { transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* will-change: the poster is drawn once, then the hover zoom just scales that picture. */
+.event-card .poster-svg { transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform; }
 .event-card.is-sold-out { opacity: 0.62; }
 .event-card.is-sold-out .poster-svg { filter: grayscale(0.7); }
 .event-card-media { aspect-ratio: 16 / 10; display: block; }
@@ -180,14 +199,14 @@ input[type='datetime-local'] { color-scheme: inherit; }
 .event-card .seats { margin-top: 6px; }
 .date-badge {
   position: absolute; top: 14px; left: 14px; display: grid; justify-items: center; line-height: 1;
-  padding: 8px 11px; border-radius: 12px; background: rgba(10, 10, 16, 0.55); color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(10px);
+  padding: 8px 11px; border-radius: 12px; background: rgba(10, 10, 16, 0.7); color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 .date-month { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; opacity: 0.85; }
 .date-day { font-family: var(--font-display); font-size: 24px; font-weight: 700; margin-top: 3px; }
 .ribbon {
   position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 999px; color: #fff; backdrop-filter: blur(10px);
+  font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 999px; color: #fff;
 }
 .ribbon-hot { background: rgba(245, 120, 11, 0.85); box-shadow: 0 6px 20px -6px rgba(245, 120, 11, 0.8); }
 .ribbon-out { background: rgba(20, 20, 28, 0.8); border: 1px solid rgba(255, 255, 255, 0.2); }
@@ -197,7 +216,7 @@ input[type='datetime-local'] { color-scheme: inherit; }
 .filters { display: grid; gap: 14px; margin: 22px 0 26px; }
 .search { position: relative; display: flex; align-items: center; }
 .search-icon { position: absolute; left: 16px; color: var(--muted); pointer-events: none; }
-.search input { padding: 14px 44px 14px 48px; border-radius: 16px; font-size: 15px; background: var(--surface); backdrop-filter: blur(10px); }
+.search input { padding: 14px 44px 14px 48px; border-radius: 16px; font-size: 15px; background: var(--surface); }
 .search input::-webkit-search-cancel-button { display: none; }
 .search-clear { position: absolute; right: 10px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 0; background: var(--surface-hover); color: var(--muted); cursor: pointer; }
 .filter-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }

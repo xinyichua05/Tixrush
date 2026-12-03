@@ -5,7 +5,7 @@ import { posterFor, seededRandom, type PosterArt } from '../lib/poster'
  * An event's artwork. If an admin uploaded a picture (event.imageUrl), that photo fills the frame.
  * Otherwise (and underneath, while the photo loads or if it fails) we draw generated art:
  * SVG, so it's sharp at any size and needs no image files. Gradient background + one of 4 patterns
- * + film grain + the event's initials as a watermark.
+ * + film grain (a shared CSS noise image, see .poster-grain) + the event's initials as a watermark.
  */
 export function EventPoster({ event, className = '', showInitials = true, children }: {
   event: { id: number; name: string; imageUrl?: string | null }
@@ -37,10 +37,6 @@ export function EventPoster({ event, className = '', showInitials = true, childr
             <stop offset=".45" stopColor="#000" stopOpacity="0" />
             <stop offset="1" stopColor="#000" stopOpacity=".45" />
           </linearGradient>
-          <filter id={`grain${uid}`}>
-            <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch" />
-            <feColorMatrix type="saturate" values="0" />
-          </filter>
           <filter id={`blur${uid}`}>
             <feGaussianBlur stdDeviation="18" />
           </filter>
@@ -49,13 +45,14 @@ export function EventPoster({ event, className = '', showInitials = true, childr
         <rect width="400" height="300" fill={`url(#bg${uid})`} />
         <Pattern art={art} uid={uid} />
         <rect width="400" height="300" fill={`url(#shade${uid})`} />
-        <rect width="400" height="300" filter={`url(#grain${uid})`} opacity=".14" style={{ mixBlendMode: 'overlay' }} />
         {showInitials && (
           <text x="22" y="282" className="poster-initials" fill="#fff" fillOpacity=".22">
             {art.initials}
           </text>
         )}
       </svg>
+      {/* Film grain: one shared, cached noise image (CSS), not a filter recomputed for every poster. */}
+      <span className="poster-grain" aria-hidden="true" />
       {photo && (
         <img className="poster-img" src={photo} alt="" loading="lazy" decoding="async" onError={() => setFailedUrl(photo)} />
       )}

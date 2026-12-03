@@ -4,6 +4,8 @@ import { useLocation, useNavigationType } from 'react-router'
 const STORE_KEY = 'tixrush.scroll'
 /** How long Back keeps trying to reach the old spot while the page is still drawing (images, lists). */
 const RESTORE_FOR_MS = 1500
+/** Save the remembered positions this long after you stop scrolling. */
+const SAVE_AFTER_MS = 200
 
 type Positions = Record<string, number>
 
@@ -80,21 +82,32 @@ export function useScrollMemory() {
     }
   }, [])
 
-  // Note where you are on the current page, at most once per frame.
+  // Note where you are on the current page, at most once per frame. Only in memory while you scroll:
+  // writing sessionStorage is synchronous, so we save it once you stop (and when you leave the tab).
   useEffect(() => {
     let frame = 0
+    let saveTimer = 0
+    const save = () => {
+      clearTimeout(saveTimer)
+      saveTimer = 0
+      store(positions.current!)
+    }
     const onScroll = () => {
       if (restoring.current || frame) return // mid-restore positions are not "where you were"
       frame = requestAnimationFrame(() => {
         frame = 0
         positions.current![currentKey.current] = Math.round(window.scrollY)
-        store(positions.current!)
+        clearTimeout(saveTimer)
+        saveTimer = window.setTimeout(save, SAVE_AFTER_MS)
       })
     }
     window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pagehide', save)
     return () => {
       window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', save)
       cancelAnimationFrame(frame)
+      save()
     }
   }, [])
 

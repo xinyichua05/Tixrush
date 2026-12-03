@@ -17,6 +17,7 @@ body {
 /* Soft coloured light behind everything ("stage lights"). */
 .bg-glow {
   position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  will-change: transform; /* its own GPU layer: painted once, never repainted while scrolling */
   background:
     radial-gradient(55rem 38rem at 8% -12%, var(--glow-a), transparent 62%),
     radial-gradient(48rem 32rem at 92% -8%, var(--glow-b), transparent 60%),
@@ -55,8 +56,8 @@ button { font: inherit; color: inherit; }
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  /* No backdrop-filter: behind these panels is only the already-soft .bg-glow, so a blur barely
+     shows, but the browser would redo it on every frame while you scroll. */
 }
 .eyebrow {
   display: inline-flex; align-items: center; gap: 6px;
