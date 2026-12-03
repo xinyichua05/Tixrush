@@ -125,6 +125,17 @@ export interface OrderResponse {
   refunded: boolean
 }
 
+/** com.tixrush.ticket.TicketResponse: one e-ticket = one person through the gate. */
+export interface TicketResponse {
+  seq: number // ticket 1, 2, 3... of the order
+  code: string
+  qr: string // the signed text for the QR code: TIX1.<eventId>.<code>.<signature>
+  status: 'VALID' | 'USED' | 'VOID'
+  seat: SeatLabel | null
+  usedAt: string | null
+  gate: string | null
+}
+
 /** The standard error body (RFC 9457 ProblemDetail) from GlobalExceptionHandler */
 export interface ProblemDetail {
   title?: string

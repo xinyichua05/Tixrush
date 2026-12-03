@@ -318,7 +318,13 @@ input[type='datetime-local'] { color-scheme: inherit; }
 .stub-qr::before { top: -11px; }
 .stub-qr::after { bottom: -11px; }
 .qr-box { background: #fff; padding: 8px; border-radius: 12px; line-height: 0; }
-.qr-caption { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; font-weight: 600; }
+.qr-caption { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; font-weight: 600; text-align: center; }
+.qr-box.is-used { opacity: 0.35; filter: grayscale(1); }
+.qr-pager { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); font-weight: 600; }
+.qr-pager .icon-btn { width: 28px; height: 28px; border-radius: 8px; }
+.qr-pager .icon-btn:disabled { opacity: 0.35; cursor: default; }
+.qr-seat { font-size: 13px; font-weight: 600; color: var(--ink); }
+.qr-code { font-size: 11px; color: var(--muted); }
 .stub-expired { opacity: 0.6; }
 .stub-expired .stub-poster .poster-svg { filter: grayscale(1); }
 @media (max-width: 640px) {

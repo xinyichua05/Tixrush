@@ -152,6 +152,12 @@ class PaymentFlowTest {
         assertThat(orderService.myOrder(rid, fan).status()).isEqualTo(Order.PAID);
         assertThat(paymentRepository.findByReservation(rid).getFirst().status()).isEqualTo(PaymentRepository.PAID);
         assertThat(stripe.refunded).isEmpty();
+        assertThat(ticketsOf(rid)).as("the 2 e-tickets exist as soon as Stripe's payment lands").isEqualTo(2);
+    }
+
+    private int ticketsOf(UUID rid) {
+        return jdbc.sql("select count(*) from tickets t join orders o on o.id = t.order_id where o.reservation_id = :rid")
+                .param("rid", rid).query(Integer.class).single();
     }
 
     @Test
@@ -170,6 +176,7 @@ class PaymentFlowTest {
         assertThat(paymentRepository.findByReservation(rid).getFirst().status()).isEqualTo(PaymentRepository.REFUNDED);
         assertThat(orderService.myOrder(rid, fan).status()).isNotEqualTo(Order.PAID);
         assertThat(orderService.myOrder(rid, fan).refunded()).isTrue();
+        assertThat(ticketsOf(rid)).as("refunded: no tickets").isZero();
     }
 
     @Test

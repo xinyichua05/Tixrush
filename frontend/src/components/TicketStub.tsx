@@ -1,16 +1,15 @@
 import { CalendarDays, MapPin } from 'lucide-react'
-import { QRCodeSVG } from 'qrcode.react'
 import type { ReactNode } from 'react'
 import type { EventResponse, OrderResponse } from '../api/types'
 import { formatLongDate, formatTime } from '../lib/format'
 import { formatSeats } from '../lib/seats'
 import { EventPoster } from './EventPoster'
 import { StatusBadge } from './StatusBadge'
+import { TicketQr } from './TicketQr'
 
 /**
  * A ticket that looks like a real one: poster strip, details, a perforated tear line and
- * (for paid tickets) a QR code. The QR just encodes the reservation id: a venue scanner
- * would look that id up on the server.
+ * (for paid tickets) the e-tickets: one signed QR code per person, which the gate scanner checks.
  */
 export function TicketStub({ order, event, showQr = false, practice = false, actions }: {
   order: OrderResponse
@@ -47,12 +46,9 @@ export function TicketStub({ order, event, showQr = false, practice = false, act
         {order.seats?.length > 0 && <div className="stub-seats">{formatSeats(order.seats)}</div>}
         {actions && <div className="stub-actions">{actions}</div>}
       </div>
-      {showQr && !practice && (
+      {showQr && !practice && order.reservationId && (
         <div className="stub-qr">
-          <div className="qr-box">
-            <QRCodeSVG value={`TIXRUSH:${order.reservationId ?? order.orderId}`} size={104} level="M" />
-          </div>
-          <span className="qr-caption">Scan at the door</span>
+          <TicketQr reservationId={order.reservationId} />
         </div>
       )}
     </article>

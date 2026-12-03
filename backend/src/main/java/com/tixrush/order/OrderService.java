@@ -5,6 +5,7 @@ import com.tixrush.common.NotFoundException;
 import com.tixrush.payment.PaymentService;
 import com.tixrush.seat.SeatLabel;
 import com.tixrush.seat.SeatRepository;
+import com.tixrush.ticket.TicketService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,9 +24,11 @@ public class OrderService {
     private final SeatRepository seatRepository;
     private final TicketRelease release;
     private final PaymentService paymentService;
+    private final TicketService ticketService;
 
     public OrderService(OrderRepository orderRepository, SeatRepository seatRepository, TicketRelease release,
-                        PaymentService paymentService) {
+                        PaymentService paymentService, TicketService ticketService) {
+        this.ticketService = ticketService;
         this.orderRepository = orderRepository;
         this.seatRepository = seatRepository;
         this.release = release;
@@ -84,6 +87,7 @@ public class OrderService {
                 default -> new ConflictException("This order doesn't need payment.");
             };
         }
+        ticketService.ensureIssued(order); // paid: the e-tickets (signed QR codes) exist from now on
         return withSeats(order);
     }
 

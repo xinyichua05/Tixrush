@@ -1,0 +1,52 @@
+import { useQuery } from '@tanstack/react-query'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { QRCodeSVG } from 'qrcode.react'
+import { useState } from 'react'
+import { getTickets } from '../api/tickets'
+import { formatTime } from '../lib/format'
+import { formatSeats } from '../lib/seats'
+import { Skeleton } from './ui'
+
+/**
+ * The real e-tickets of a paid order: one signed QR code per person (TIX1.<event>.<code>.<signature>),
+ * with arrows to flip through them when the order has several. A ticket already scanned in at the
+ * gate is greyed out and says when and where.
+ */
+export function TicketQr({ reservationId }: { reservationId: string }) {
+  const tickets = useQuery({ queryKey: ['tickets', reservationId], queryFn: () => getTickets(reservationId) })
+  const [index, setIndex] = useState(0)
+
+  if (tickets.isPending) return <Skeleton height={176} width={176} radius={12} />
+  if (tickets.isError) return <span className="qr-caption">Couldn't load your tickets</span>
+  const list = tickets.data
+  if (list.length === 0) return <span className="qr-caption">Tickets appear once paid</span>
+
+  const current = Math.min(index, list.length - 1)
+  const t = list[current]
+  const used = t.status !== 'VALID'
+  return (
+    <>
+      <div className={`qr-box${used ? ' is-used' : ''}`}>
+        <QRCodeSVG value={t.qr} size={160} level="M" title={`Ticket ${t.seq} QR code`} />
+      </div>
+      {list.length > 1 && (
+        <div className="qr-pager">
+          <button type="button" className="icon-btn" onClick={() => setIndex(current - 1)} disabled={current === 0} aria-label="Previous ticket">
+            <ChevronLeft size={16} />
+          </button>
+          <span>Ticket {current + 1} of {list.length}</span>
+          <button type="button" className="icon-btn" onClick={() => setIndex(current + 1)} disabled={current === list.length - 1} aria-label="Next ticket">
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
+      {t.seat && <span className="qr-seat">{formatSeats([t.seat])}</span>}
+      <span className="qr-caption">
+        {t.status === 'USED'
+          ? `Used${t.usedAt ? ` · ${formatTime(t.usedAt)}` : ''}${t.gate ? ` · ${t.gate}` : ''}`
+          : t.status === 'VOID' ? 'Not valid' : 'Scan at the door'}
+      </span>
+      <span className="qr-code mono">{t.code.slice(0, 8).toUpperCase()}</span>
+    </>
+  )
+}

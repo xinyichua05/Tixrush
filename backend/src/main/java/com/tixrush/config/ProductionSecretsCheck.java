@@ -1,5 +1,6 @@
 package com.tixrush.config;
 
+import com.tixrush.ticket.TicketProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -10,8 +11,9 @@ import java.util.List;
  * Refuses to start ONLINE with the development passwords from application.yml.
  *
  * "Online" = the host chose our port (hosts like Render set the PORT env var; on a laptop or in
- * docker compose it isn't set). There, the JWT secret and the admin password must be real secrets:
- * with the defaults from GitHub, anyone could sign their own admin token or log in as admin.
+ * docker compose it isn't set). There, the JWT secret, the admin password and the ticket signing key
+ * must be real secrets: with the defaults from GitHub, anyone could sign their own admin token, log in
+ * as admin, or print valid tickets.
  */
 @Component
 public class ProductionSecretsCheck {
@@ -19,7 +21,8 @@ public class ProductionSecretsCheck {
     static final String DEV_JWT_SECRET = "dev-only-secret-change-me-0123456789abcdef";
     static final String DEV_ADMIN_PASSWORD = "admin12345";
 
-    public ProductionSecretsCheck(@Value("${PORT:}") String hostPort, JwtProperties jwt, AdminProperties admin) {
+    public ProductionSecretsCheck(@Value("${PORT:}") String hostPort, JwtProperties jwt, AdminProperties admin,
+                                  TicketProperties tickets) {
         if (hostPort.isBlank()) {
             return; // laptop / docker compose: dev defaults are fine
         }
@@ -29,6 +32,9 @@ public class ProductionSecretsCheck {
         }
         if (DEV_ADMIN_PASSWORD.equals(admin.password())) {
             problems.add("ADMIN_PASSWORD is still the development value");
+        }
+        if (tickets.usesDevKey()) {
+            problems.add("TICKET_SIGNING_PRIVATE_KEY is still the development key (anyone could sign tickets)");
         }
         if (!problems.isEmpty()) {
             throw new IllegalStateException("Refusing to start on a server with development secrets: "

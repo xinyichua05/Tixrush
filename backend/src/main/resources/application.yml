@@ -68,6 +68,11 @@ tixrush:
     # DEV ONLY default. In production, set the JWT_SECRET env var to a long random value.
     secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
     ttl: ${JWT_TTL:1h}
+  tickets:
+    # Ed25519 key pair that signs the QR code on every ticket. DEV ONLY defaults: they're public on
+    # GitHub, so the server refuses them online. Make a real pair with: java backend/tools/TicketKeyGen.java
+    signing-private-key: ${TICKET_SIGNING_PRIVATE_KEY:MC4CAQAwBQYDK2VwBCIEIAFKJlHcVEXVVnnhG+PVVLuH6s+fGesnh+6+hL3Ncq+I}
+    signing-public-key: ${TICKET_SIGNING_PUBLIC_KEY:MCowBQYDK2VwAyEAL7/q9VizX8EypHD1KSkXOV0T2K4BB3FwxTKcMEW3LTc=}
   admin:
     email: ${ADMIN_EMAIL:admin@tixrush.local}
     password: ${ADMIN_PASSWORD:admin12345}

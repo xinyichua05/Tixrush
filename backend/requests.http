@@ -166,6 +166,10 @@ Authorization: Bearer {{userToken}}
 POST {{base}}/api/orders/{{queueBuy.response.body.reservationId}}/pay
 Authorization: Bearer {{userToken}}
 
+### The e-tickets of a paid order: one signed QR text per person (empty list while unpaid)
+GET {{base}}/api/orders/{{queueBuy.response.body.reservationId}}/tickets
+Authorization: Bearer {{userToken}}
+
 ### Unknown strategy -> 400
 POST {{base}}/api/events/1/purchases?strategy=magic
 Authorization: Bearer {{userToken}}

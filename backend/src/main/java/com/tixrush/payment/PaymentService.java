@@ -10,6 +10,7 @@ import com.tixrush.order.Order;
 import com.tixrush.order.OrderRepository;
 import com.tixrush.seat.SeatLabel;
 import com.tixrush.seat.SeatRepository;
+import com.tixrush.ticket.TicketService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -56,11 +57,13 @@ public class PaymentService {
     private final TicketTypeRepository ticketTypeRepository;
     private final SeatRepository seatRepository;
     private final TransactionTemplate tx;
+    private final TicketService ticketService;
 
     public PaymentService(PaymentGateway gateway, PaymentRepository payments, PaymentProperties props,
                           OrderRepository orderRepository, EventRepository eventRepository,
                           TicketTypeRepository ticketTypeRepository, SeatRepository seatRepository,
-                          TransactionTemplate tx) {
+                          TransactionTemplate tx, TicketService ticketService) {
+        this.ticketService = ticketService;
         this.gateway = gateway;
         this.payments = payments;
         this.props = props;
@@ -181,6 +184,8 @@ public class PaymentService {
             boolean ours = order != null && orderRepository.payIfPending(p.reservationId(), order.getUserId(), Instant.now()) == 1;
             if (ours) {
                 payments.finish(sessionId, PaymentRepository.PAID, status.paymentIntentId());
+                // Paid: create the e-tickets now (re-read: the UPDATE above changed the status).
+                orderRepository.findByReservationId(p.reservationId()).ifPresent(ticketService::ensureIssued);
                 log.info("Order {} paid with Stripe", p.reservationId());
             } else {
                 // Too late (expired / cancelled) or already paid on another page: the money goes straight back.

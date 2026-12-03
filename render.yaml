@@ -28,6 +28,10 @@ services:
         sync: false
       - key: JWT_SECRET          # 64 random characters
         sync: false
+      - key: TICKET_SIGNING_PRIVATE_KEY   # from: java backend/tools/TicketKeyGen.java (keep secret)
+        sync: false
+      - key: TICKET_SIGNING_PUBLIC_KEY    # printed by the same tool
+        sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

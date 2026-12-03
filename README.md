@@ -26,6 +26,7 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
 - **Get tickets held for 10 minutes** while you pay, with a countdown. If you don't pay in time, or you cancel, they go back on sale automatically.
 - **Pay through Stripe Checkout** in test mode: card `4242 4242 4242 4242`, no real money.
 - **My tickets** shows paid, pending, expired and cancelled orders.
+- **Signed e-tickets:** every person on a paid order gets their own QR code, signed with an Ed25519 digital signature, so nobody can make a fake one.
 
 **Practice rush**
 - **Three shows:** mega star, popular and indie, each with its own zones and crowd size.
@@ -183,6 +184,7 @@ cd frontend; npm test; npm run lint
 | `STRIPE_WEBHOOK_SECRET` | *(empty: webhook off)* | Set when deployed, so Stripe can call `/api/payments/stripe/webhook` |
 | `FRONTEND_URL` | `http://localhost:5173` | Where Stripe sends the buyer back |
 | `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | dev values | **Change these before deploying** |
+| `TICKET_SIGNING_PRIVATE_KEY`, `TICKET_SIGNING_PUBLIC_KEY` | dev key pair | Ed25519 keys that sign ticket QR codes. **Make your own before deploying:** `java backend/tools/TicketKeyGen.java` |
 | `PAYMENT_HOLD` | `10m` | How long an unpaid order holds its tickets (try `1m` to watch them come back) |
 | `STORAGE_BUCKET`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_URL` | *(empty: pictures in Postgres)* | S3-compatible object storage for pictures (Supabase Storage online) |
 | `DB_POOL_SIZE` | `20` | Max database connections (8 on the free server) |
@@ -196,7 +198,7 @@ cd frontend; npm test; npm run lint
 | `POST /api/auth/register`, `POST /api/auth/login` | Public |
 | `GET /api/events`, `GET /api/events/{id}`, `GET /api/events/{id}/ticket-types/{typeId}/seats` | Public |
 | `POST /api/events/{id}/purchases?strategy=queue` (optional `Idempotency-Key` header) | Logged in, max 5/min |
-| `GET /api/orders/mine`, `GET /api/orders/{rid}`, `POST /api/orders/{rid}/cancel` | Logged in, own orders only |
+| `GET /api/orders/mine`, `GET /api/orders/{rid}`, `POST /api/orders/{rid}/cancel`, `GET /api/orders/{rid}/tickets` | Logged in, own orders only |
 | `POST /api/orders/{rid}/checkout`, `POST /api/orders/{rid}/payment/check` | Logged in, own orders only (Stripe) |
 | `POST /api/payments/stripe/webhook` | Stripe (signature-checked) |
 | `GET/POST /api/rush-demo…` | Logged in (practice rush) |
