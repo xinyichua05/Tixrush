@@ -100,6 +100,13 @@ export interface AuthResponse {
   role: Role
 }
 
+/** Sign-up step 1: no account yet, a code was emailed. */
+export interface VerifyEmailResponse {
+  status: 'VERIFY_EMAIL'
+  email: string
+  resendAfterSeconds: number
+}
+
 /**
  * QUEUED = the first answer from the queue version (order not in the DB yet)
  * PENDING_PAYMENT -> PAID or EXPIRED = the 10-minute payment hold (or CANCELLED by the buyer)

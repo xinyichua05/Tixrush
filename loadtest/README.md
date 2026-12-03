@@ -5,7 +5,7 @@ k6 is installed as a portable exe at `%USERPROFILE%\tools\k6\k6.exe` and is on y
 ## Run a benchmark
 
 1. Start Postgres: `powershell -ExecutionPolicy Bypass -File scripts\db-start.ps1`
-2. Start the app in **bench** mode (SQL logging off, bigger accept queue):
+2. Start the app in **bench** mode (SQL logging off, bigger accept queue, no emailed sign-up codes so k6 can make buyer accounts):
    ```powershell
    cd backend
    .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=bench"

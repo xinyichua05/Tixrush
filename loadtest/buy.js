@@ -69,6 +69,8 @@ export function setup() {
     http.post(`${BASE}/api/admin/events/${eventId}/reset`, null, auth(adminToken));
 
     // Register buyers. (BCrypt is slow on purpose, so we make a pool of accounts and share them.)
+    // Needs the server's email codes off (the `bench` profile, or EMAIL_VERIFICATION=false), so
+    // register answers with a token straight away.
     const run = Math.random().toString(36).slice(2, 8);
     const tokens = [];
     for (let i = 0; i < BUYER_ACCOUNTS; i++) {

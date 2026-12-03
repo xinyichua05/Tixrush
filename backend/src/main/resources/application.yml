@@ -98,6 +98,16 @@ tixrush:
     # Where Stripe sends the buyer back to after paying.
     frontend-url: ${FRONTEND_URL:http://localhost:5173}
     currency: myr
+  # Emails (sign-up codes, password resets, tickets) go through RabbitMQ, then Resend.
+  # No RESEND_API_KEY = emails are printed in the backend console instead (fine on your laptop).
+  email:
+    resend-api-key: ${RESEND_API_KEY:}
+    # Resend's test sender only delivers to your own Resend account address. To email anyone,
+    # verify a domain in Resend and use e.g. "TixRush <tickets@yourdomain.com>".
+    from: ${EMAIL_FROM:TixRush <onboarding@resend.dev>}
+    # An account only exists once its email is proven with a 6-digit code. false = load tests only.
+    verification: ${EMAIL_VERIFICATION:true}
+    frontend-url: ${FRONTEND_URL:http://localhost:5173}
   # Object storage for event posters and seating plans (S3-compatible: we use Supabase Storage).
   # Empty bucket = off: pictures stay in Postgres (local development). Online, set the STORAGE_* env vars.
   storage:

@@ -18,6 +18,9 @@ services:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
       FRONTEND_URL: http://localhost:8080
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      # No key = emails (sign-up codes, reset links) are printed in: docker compose logs app
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-TixRush <onboarding@resend.dev>}
       DEV_TOOLS: ${DEV_TOOLS:-false}
     depends_on:
       postgres:

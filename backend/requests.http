@@ -8,13 +8,48 @@
 
 ### ======================= AUTH =======================
 
-### Register a normal user -> 201 + token (run once; a second time gives 409)
+### Sign up, step 1 -> 202 {status: VERIFY_EMAIL}: no account yet, a 6-digit code is emailed
+### (no RESEND_API_KEY = the code is printed in the backend console)
 POST {{base}}/api/auth/register
 Content-Type: application/json
 
 {
   "email": "fan@example.com",
   "password": "supersecret"
+}
+
+### Sign up, step 2: the code -> 201 + token, the account exists now (a second time gives 409)
+POST {{base}}/api/auth/register/verify
+Content-Type: application/json
+
+{
+  "email": "fan@example.com",
+  "code": "123456"
+}
+
+### A new code -> 202 (429 + Retry-After within a minute of the last one)
+POST {{base}}/api/auth/register/resend
+Content-Type: application/json
+
+{
+  "email": "fan@example.com"
+}
+
+### Forgot password -> always 202; emails a link (or prints it in the console) if the account exists
+POST {{base}}/api/auth/password/forgot
+Content-Type: application/json
+
+{
+  "email": "fan@example.com"
+}
+
+### Reset password with the token from that link -> 200 + token (works once, for 30 minutes)
+POST {{base}}/api/auth/password/reset
+Content-Type: application/json
+
+{
+  "token": "paste-the-token-from-the-link",
+  "password": "brand-new-pw"
 }
 
 ### LOGIN as user -> 200 + token

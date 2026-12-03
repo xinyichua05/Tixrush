@@ -48,10 +48,10 @@ public class RabbitConfig {
 
     /**
      * Send and receive messages as JSON instead of Java serialization (which is unsafe and Java-only).
-     * Only classes from our messaging package may be created from incoming messages ("trusted packages").
+     * Only classes from our messaging packages may be created from incoming messages ("trusted packages").
      */
     @Bean
     MessageConverter messageConverter(JsonMapper jsonMapper) {
-        return new JacksonJsonMessageConverter(jsonMapper, "com.tixrush.order.messaging");
+        return new JacksonJsonMessageConverter(jsonMapper, "com.tixrush.order.messaging", "com.tixrush.email");
     }
 }

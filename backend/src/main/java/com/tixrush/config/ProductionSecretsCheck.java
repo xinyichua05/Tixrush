@@ -1,5 +1,6 @@
 package com.tixrush.config;
 
+import com.tixrush.email.EmailProperties;
 import com.tixrush.ticket.TicketProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -22,7 +23,7 @@ public class ProductionSecretsCheck {
     static final String DEV_ADMIN_PASSWORD = "admin12345";
 
     public ProductionSecretsCheck(@Value("${PORT:}") String hostPort, JwtProperties jwt, AdminProperties admin,
-                                  TicketProperties tickets) {
+                                  TicketProperties tickets, EmailProperties email) {
         if (hostPort.isBlank()) {
             return; // laptop / docker compose: dev defaults are fine
         }
@@ -35,6 +36,12 @@ public class ProductionSecretsCheck {
         }
         if (tickets.usesDevKey()) {
             problems.add("TICKET_SIGNING_PRIVATE_KEY is still the development key (anyone could sign tickets)");
+        }
+        if (!email.verification()) {
+            problems.add("EMAIL_VERIFICATION is off (accounts would be created for unproven emails)");
+        }
+        if (!email.resendOn()) {
+            problems.add("RESEND_API_KEY is not set (sign-up codes would never arrive)");
         }
         if (!problems.isEmpty()) {
             throw new IllegalStateException("Refusing to start on a server with development secrets: "

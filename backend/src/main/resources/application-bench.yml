@@ -17,6 +17,9 @@ tixrush:
     # Off for benchmarks: k6 shares 50 accounts across thousands of attempts, so a
     # 5-per-minute limit would block almost everything and hide the real comparison.
     buys-per-minute: 0
+  email:
+    # k6 registers dozens of made-up accounts (buyer1@k6.test...): no codes to type, log in at once.
+    verification: false
 
 logging:
   level:

@@ -26,4 +26,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update User u set u.role = :to where u.id = :id and u.role = :from")
     int changeRole(@Param("id") Long id, @Param("from") Role from, @Param("to") Role to);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update User u set u.passwordHash = :hash where u.id = :id")
+    int updatePassword(@Param("id") Long id, @Param("hash") String passwordHash);
 }
