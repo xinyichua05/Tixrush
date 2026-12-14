@@ -2,7 +2,7 @@
 #
 # What it does:
 #  1. Uses the portable Java 21.
-#  2. Loads your secrets (Redis, RabbitMQ, Stripe) from your Windows user environment variables.
+#  2. Loads your secrets (Redis, RabbitMQ, Stripe, Resend) from your Windows user environment variables.
 #     They are never printed. Set them once with:
 #       [Environment]::SetEnvironmentVariable('NAME','value','User')
 #  3. Tells Java and Maven to trust the same certificates Windows trusts (Windows-ROOT), because the
@@ -11,7 +11,7 @@
 $env:JAVA_HOME = "$env:USERPROFILE\tools\jdk-21"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
-foreach ($n in 'REDIS_URL', 'RABBITMQ_URL', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET') {
+foreach ($n in 'REDIS_URL', 'RABBITMQ_URL', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'RESEND_API_KEY', 'EMAIL_FROM') {
     $v = [Environment]::GetEnvironmentVariable($n, 'User')
     if ($v) { Set-Item "env:$n" $v.Trim().Trim('"').Trim("'") }
 }
@@ -20,6 +20,9 @@ if (-not $env:REDIS_URL -or -not $env:RABBITMQ_URL) {
 }
 if (-not $env:STRIPE_SECRET_KEY) {
     Write-Host 'No STRIPE_SECRET_KEY: payments use the instant test Pay button.'
+}
+if (-not $env:RESEND_API_KEY) {
+    Write-Host 'No RESEND_API_KEY: emails (sign-up codes, reset links, tickets) are printed in this window.'
 }
 
 # Maven itself also downloads over HTTPS, so it gets the same trust setting (this hides the PKIX warnings).
