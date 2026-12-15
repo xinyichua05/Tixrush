@@ -1,7 +1,8 @@
 # Runs on every push and pull request. Three checks:
 #   backend   - all Spring Boot tests, against throwaway Postgres/Redis/RabbitMQ containers (Testcontainers)
 #   frontend  - lint, tests and a production build of the React site
-#   docker    - builds the real image, starts the whole system with docker compose, and pokes it
+#   docker    - builds the real image, starts the whole system with docker compose (3 backend copies
+#               behind nginx), and pokes it
 # Render deploys only after all three pass.
 name: CI
 
@@ -115,9 +116,42 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/nope)
           test "$code" != "200"
           echo "unknown api path: $code (not the website)"
-      - name: Show the app log if something failed
+      - name: Several copies behind the load balancer
+        run: |
+          set -e
+          # 1. nginx spreads requests: at least 2 different copies answer 9 requests.
+          copies=$(for i in $(seq 9); do curl -fsS -o /dev/null -D - http://localhost:8080/api/events | grep -i '^x-served-by:' | tr -d '\r' | awk '{print $2}'; done | sort -u)
+          echo "copies that answered: $(echo $copies)"
+          test "$(echo "$copies" | wc -l)" -ge 2
+          # 2. Redis pub/sub reaches EVERY copy: 3 live streams (nginx sends each new one to the copy with the
+          #    fewest connections, so they land on different copies), then ONE purchase on whichever copy.
+          #    Every stream must get the "stock" update.
+          token=$(curl -fsS -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+            -d '{"email":"admin@tixrush.local","password":"admin12345"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+          id=$(curl -fsS -X POST http://localhost:8080/api/events -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"name":"CI Live Test","venue":"CI Hall","startsAt":"2030-01-01T12:00:00Z","saleStartsAt":"2029-12-01T12:00:00Z","totalTickets":100}' \
+            | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
+          for n in 1 2 3; do
+            curl -sN --max-time 10 -H 'Accept: text/event-stream' "http://localhost:8080/api/events/$id/live" > live$n.txt &
+          done
+          sleep 3
+          curl -fsS -o /dev/null -X POST "http://localhost:8080/api/events/$id/purchases" -H "Authorization: Bearer $token" -H 'Idempotency-Key: ci-live-1'
+          wait || true
+          for n in 1 2 3; do
+            echo "stream $n: $(grep '^data:{"copy"' live$n.txt) -> $(grep -A1 '^event:stock' live$n.txt | grep '^data:' | head -1)"
+            grep -q '^event:stock' live$n.txt
+          done
+          test "$(cat live1.txt live2.txt live3.txt | grep '^data:{"copy"' | sort -u | wc -l)" -ge 2
+          # 3. All three copies started against the same database: exactly one admin was created.
+          test "$(docker compose exec -T postgres psql -U tixrush -d tixrush -tAc "select count(*) from users where role = 'ADMIN'")" = "1"
+          echo "admin accounts: 1 (no startup race)"
+          # 4. Stop one copy: the site keeps working.
+          docker compose stop app2
+          for i in $(seq 6); do curl -fsS -o /dev/null http://localhost:8080/api/events; done
+          echo "one copy down: still serving"
+      - name: Show the logs if something failed
         if: failure()
-        run: docker compose logs app
+        run: docker compose logs app1 app2 app3 lb
       - name: Stop
         if: always()
         run: docker compose down -v

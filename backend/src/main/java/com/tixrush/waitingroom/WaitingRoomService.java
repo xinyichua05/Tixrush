@@ -1,8 +1,8 @@
 package com.tixrush.waitingroom;
 
 import com.tixrush.common.ForbiddenException;
+import com.tixrush.live.LiveBus;
 import com.tixrush.order.OrderResponse;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
@@ -37,14 +37,26 @@ public class WaitingRoomService {
     private static final RedisScript<List> ADMIT =
             RedisScript.of(new ClassPathResource("redis/admit_batch.lua"), List.class);
 
-    private final StringRedisTemplate redis;
-    private final ApplicationEventPublisher events;
-    /** In-memory on purpose: normal events skip the waiting-room check without any Redis call. */
-    private final Set<Long> activeEvents = ConcurrentHashMap.newKeySet();
+    /** Events whose buyers need a pass. In Redis, so EVERY copy of the backend enforces the line. */
+    static final String ACTIVE_KEY = "tixrush:wr:active";
+    /** How long a copy trusts its own memory of "is this event gated?" before asking Redis again. */
+    static final Duration ACTIVE_CACHE = Duration.ofSeconds(2);
 
-    public WaitingRoomService(StringRedisTemplate redis, ApplicationEventPublisher events) {
+    private final StringRedisTemplate redis;
+    private final LiveBus bus;
+    /**
+     * eventId -> (gated?, until when we trust that). The buy path asks isActive() for EVERY purchase; with
+     * this, a busy copy asks Redis at most once per 2 s per event. It used to be memory only, which broke
+     * with several copies: a copy that didn't start the Live Rush let people buy without a pass.
+     */
+    private final Map<Long, Flag> activeCache = new ConcurrentHashMap<>();
+
+    private record Flag(boolean on, long until) {
+    }
+
+    public WaitingRoomService(StringRedisTemplate redis, LiveBus bus) {
         this.redis = redis;
-        this.events = events;
+        this.bus = bus;
     }
 
     /** Published after someone bought a ticket with their pass (the Live Rush demo listens for it). */
@@ -62,15 +74,28 @@ public class WaitingRoomService {
     // ---- turning the gate on/off ----
 
     public void activate(Long eventId) {
-        activeEvents.add(eventId);
+        redis.opsForSet().add(ACTIVE_KEY, String.valueOf(eventId));
+        remember(eventId, true);
     }
 
     public void deactivate(Long eventId) {
-        activeEvents.remove(eventId);
+        redis.opsForSet().remove(ACTIVE_KEY, String.valueOf(eventId));
+        remember(eventId, false);
     }
 
+    /** Does buying this event need a pass? Other copies' changes are seen within 2 s. */
     public boolean isActive(Long eventId) {
-        return activeEvents.contains(eventId);
+        Flag cached = activeCache.get(eventId);
+        if (cached != null && cached.until() > System.currentTimeMillis()) {
+            return cached.on();
+        }
+        boolean on = Boolean.TRUE.equals(redis.opsForSet().isMember(ACTIVE_KEY, String.valueOf(eventId)));
+        remember(eventId, on);
+        return on;
+    }
+
+    private void remember(Long eventId, boolean on) {
+        activeCache.put(eventId, new Flag(on, System.currentTimeMillis() + ACTIVE_CACHE.toMillis()));
     }
 
     // ---- the line ----
@@ -127,7 +152,10 @@ public class WaitingRoomService {
         }
         String member = userMember(userId);
         redis.delete(passPrefix(eventId) + member);
-        events.publishEvent(new PassUsed(eventId, member, order));
+        // Over Redis, not as a local Spring event: the Live Rush run lives on ONE copy, but this purchase
+        // may have landed on any copy. Every copy re-publishes it locally (LiveConfig); the one running
+        // the demo picks it up.
+        bus.passUsed(new PassUsed(eventId, member, order));
     }
 
     /** Empties the line and removes the passes of the given members (other passes expire on their own). */

@@ -100,6 +100,18 @@
 				</exclusion>
 			</exclusions>
 		</dependency>
+		<!-- ShedLock: with several copies of the backend, a @Scheduled job runs on only ONE of them at a time
+		     (the lock is a row in the shedlock table) -->
+		<dependency>
+			<groupId>net.javacrumbs.shedlock</groupId>
+			<artifactId>shedlock-spring</artifactId>
+			<version>7.12.0</version>
+		</dependency>
+		<dependency>
+			<groupId>net.javacrumbs.shedlock</groupId>
+			<artifactId>shedlock-provider-jdbc-template</artifactId>
+			<version>7.12.0</version>
+		</dependency>
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>

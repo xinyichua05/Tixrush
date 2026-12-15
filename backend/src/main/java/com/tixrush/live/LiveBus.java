@@ -4,6 +4,7 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import com.tixrush.waitingroom.WaitingRoomService.PassUsed;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -43,14 +44,25 @@ public class LiveBus {
     public record Change(long eventId, Long typeId, boolean seated) {
     }
 
-    /** What travels over Redis. resets = "rebuilt from scratch, reload everything" (Live Rush restart, admin edit). */
-    public record Wire(List<Change> changes, List<Long> resets) {
+    /**
+     * What travels over Redis.
+     *   resets  "rebuilt from scratch, reload everything" (Live Rush restart, admin edit)
+     *   passes  a real user bought with their waiting-room pass (the Live Rush run, on whichever copy
+     *           runs it, counts them)
+     */
+    public record Wire(List<Change> changes, List<Long> resets, List<PassUsed> passes) {
+        public Wire {
+            changes = changes == null ? List.of() : changes;
+            resets = resets == null ? List.of() : resets;
+            passes = passes == null ? List.of() : passes;
+        }
     }
 
     private final StringRedisTemplate redis;
     private final JsonMapper json;
     private final Set<Change> pending = ConcurrentHashMap.newKeySet();
     private final Set<Long> pendingResets = ConcurrentHashMap.newKeySet();
+    private final Set<PassUsed> pendingPasses = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService publisher;
 
     public LiveBus(StringRedisTemplate redis, JsonMapper json, LiveProperties props) {
@@ -75,15 +87,21 @@ public class LiveBus {
         pendingResets.add(eventId);
     }
 
+    /** Tell every copy (this one too) that someone bought with their waiting-room pass. */
+    public void passUsed(PassUsed pass) {
+        pendingPasses.add(pass);
+    }
+
     /** Sends what was collected since last time, as one message. Package-private for tests. */
     void publishPending() {
-        if (pending.isEmpty() && pendingResets.isEmpty()) {
+        if (pending.isEmpty() && pendingResets.isEmpty() && pendingPasses.isEmpty()) {
             return;
         }
         List<Change> changes = drain(pending);
         List<Long> resets = drain(pendingResets);
+        List<PassUsed> passes = drain(pendingPasses);
         try {
-            redis.convertAndSend(CHANNEL, json.writeValueAsString(new Wire(changes, resets)));
+            redis.convertAndSend(CHANNEL, json.writeValueAsString(new Wire(changes, resets, passes)));
         } catch (RuntimeException e) {
             log.warn("Live update not sent ({} changes): {}", changes.size(), e.getMessage());
         }

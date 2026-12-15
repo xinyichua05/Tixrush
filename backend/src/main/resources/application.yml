@@ -139,6 +139,9 @@ server:
   forward-headers-strategy: framework
 
 logging:
+  pattern:
+    # Every log line names the copy that wrote it ("INFO [copy-2]"), handy with several copies.
+    level: "%5p [${tixrush.instance-id:local}]"
   level:
     # "debug" prints every SQL statement Hibernate runs (good for learning, too noisy for a real site).
     org.hibernate.SQL: warn

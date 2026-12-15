@@ -5,6 +5,8 @@ import com.tixrush.common.StockKeys;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter.DataWithMediaType;
@@ -263,10 +265,13 @@ public class LiveHub {
         return ids.stream().sorted().toList();
     }
 
-    /** On shutdown (e.g. a redeploy), close every stream so browsers reconnect to a running copy. */
-    @PreDestroy
-    void shutdown() {
-        pusher.shutdownNow();
+    /**
+     * On shutdown (e.g. a redeploy), close every stream FIRST, so browsers reconnect to a running copy.
+     * This runs as soon as shutdown starts: the web server's graceful shutdown waits for open requests to
+     * finish, and a live stream never finishes by itself (it would wait the full 30 s every time).
+     */
+    @EventListener(ContextClosedEvent.class)
+    void closeStreams() {
         clients.values().forEach(set -> set.forEach(c -> {
             try {
                 c.emitter.complete();
@@ -274,5 +279,10 @@ public class LiveHub {
                 // already gone
             }
         }));
+    }
+
+    @PreDestroy
+    void shutdown() {
+        pusher.shutdownNow();
     }
 }
