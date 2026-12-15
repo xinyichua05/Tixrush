@@ -2,6 +2,8 @@ package com.tixrush.live;
 
 import com.tixrush.common.InstanceName;
 import com.tixrush.common.StockKeys;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,9 +93,14 @@ public class LiveHub {
     /** The taken seats as last pushed by this copy, to send only what changed. */
     private final Map<SeatKey, Set<Long>> lastTaken = new ConcurrentHashMap<>();
     private final ScheduledExecutorService pusher;
+    /** Live messages sent to browsers by this copy (tixrush_live_messages_total). */
+    private final Counter messages;
     private volatile long nextHeartbeat;
 
-    public LiveHub(StringRedisTemplate redis, JsonMapper json, LiveProperties props, InstanceName instance) {
+    public LiveHub(StringRedisTemplate redis, JsonMapper json, LiveProperties props, InstanceName instance,
+                   MeterRegistry registry) {
+        this.messages = Counter.builder("tixrush.live.messages")
+                .description("Live messages sent to browsers").register(registry);
         this.redis = redis;
         this.json = json;
         this.props = props;
@@ -226,6 +233,7 @@ public class LiveHub {
         Set<Client> watching = clients.get(eventId);
         if (watching != null) {
             watching.forEach(c -> send(c, message));
+            messages.increment(watching.size());
         }
     }
 

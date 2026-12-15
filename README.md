@@ -132,6 +132,33 @@ Some jobs must run on **exactly one** copy (the payment check), others on **ever
 
 **The live site on Render runs one copy**: the free plan can't run more. The code is ready for more; CI proves it on every push by starting all 3 copies, checking that pushes reach streams on every copy, that only one admin was created, and that the site keeps working with one copy stopped.
 
+## Monitoring
+
+Every copy publishes its numbers at `/actuator/prometheus` (Micrometer). **Prometheus** reads them, and a **Grafana** dashboard ([monitoring/grafana/dashboards/tixrush.json](monitoring/grafana/dashboards/tixrush.json)) shows them live:
+
+| Panel | What it tells you |
+|---|---|
+| Orders per second | Every buy attempt by outcome: `held`, `sold_out`, `too_busy`, `rate_limited`, `no_pass`, `conflict` |
+| Requests per second, by copy | How nginx spreads the work |
+| Error rate, response time (p95), % within 250 ms | Is the site healthy and fast? |
+| RabbitMQ queue lengths | Work queues should drain to 0; anything in a `.dlq` queue failed |
+| Fans in the waiting room, live viewers per copy | How many people are here right now |
+| Payments per second, gate scans | `paid` / `expired` / `cancelled`; `admitted` / `already_used` / … |
+| Database connections, Java memory, CPU | Inside each copy (`waiting` > 0 = the DB pool is too small) |
+
+- **Protected by `METRICS_TOKEN`:** Prometheus sends `Authorization: Bearer <token>` (or Basic auth with the token as the password). Without a token set, nobody can read it. The rest of `/actuator` stays admin-only.
+- **Few series on purpose:** response times use 6 buckets (50 ms … 2.5 s) instead of a full histogram, and every metric has a `copy` label. That keeps it well inside Grafana Cloud's free plan.
+
+**With Docker:** `docker compose --profile monitoring up --build`, then open **http://localhost:3000**: Grafana opens on the TixRush dashboard (Prometheus: http://localhost:9090/targets). Start a Practice rush and watch the orders, the waiting-room line and the queues move.
+
+**For the live site (free Grafana Cloud):**
+1. In Render → Environment, set `METRICS_TOKEN` to 40+ random characters and redeploy.
+2. Sign up at [grafana.com](https://grafana.com) (free plan) and open your stack.
+3. **Connections → Add new connection → Metrics Endpoint.** URL `https://tixrush-lx8q.onrender.com/actuator/prometheus`, authentication **Bearer** (or Basic with any username) and the token as the password, scrape every **60 s**. Test and save.
+4. **Dashboards → New → Import**, upload `monitoring/grafana/dashboards/tixrush.json`, and pick the Grafana Cloud Prometheus data source.
+
+Note: reading the metrics every minute keeps the free Render server awake around the clock: about 744 hours a month, just inside Render's 750 free hours. To let it sleep again, pause the Metrics Endpoint job.
+
 ## Tech stack
 
 | Part | Built with |
@@ -142,6 +169,7 @@ Some jobs must run on **exactly one** copy (the payment check), others on **ever
 | Frontend | React 19, TypeScript, Vite, React Router, TanStack Query |
 | Testing | JUnit + Spring Boot Test + Testcontainers (80+ tests), Vitest + React Testing Library (90+ tests), k6 load tests |
 | Delivery | Docker (one image: website + API), Docker Compose, GitHub Actions CI, Render, Supabase Storage |
+| Monitoring | Micrometer, Prometheus, Grafana (Grafana Cloud for the live site) |
 
 ## Run it with Docker (any computer)
 
@@ -159,14 +187,16 @@ The admin login is `admin@tixrush.local` / `admin12345`.
 
 **For real test payments,** put `STRIPE_SECRET_KEY=sk_test_...` in a `.env` file next to `docker-compose.yml`.
 
-**To stop it,** run `docker compose down` (add `-v` to also delete the database).
+**With monitoring:** `docker compose --profile monitoring up --build` also starts Prometheus and Grafana (http://localhost:3000); see [Monitoring](#monitoring).
+
+**To stop it,** run `docker compose down` (add `-v` to also delete the database; add `--profile monitoring` if you started it).
 
 ## How it's tested and shipped
 
 - **Every push runs [CI](.github/workflows/ci.yml) on GitHub Actions:**
   1. **Backend tests** run against throwaway Postgres, Redis and RabbitMQ containers (Testcontainers), so every run starts clean and shares nothing.
   2. **Frontend** lint, tests and a production build.
-  3. **A smoke test** builds the Docker image, starts everything with Compose (3 app copies + nginx), and checks the site, the API, a deep link, that developer tools are hidden, that requests are spread over the copies, that a purchase reaches live streams on **every** copy, and that the site survives a copy going down.
+  3. **A smoke test** builds the Docker image, starts everything with Compose (3 app copies + nginx), and checks the site, the API, a deep link, that developer tools are hidden, that requests are spread over the copies, that a purchase reaches live streams on **every** copy, that Prometheus reads all 3 copies and Grafana loads the dashboard, and that the site survives a copy going down.
 - **The live site:**
   - **Deploy:** Render runs the image and deploys only after CI is green ([render.yaml](render.yaml)).
   - **Database:** Neon (Postgres). Redis and RabbitMQ use their own production instances.
@@ -261,6 +291,7 @@ cd frontend; npm test; npm run lint
 | `DEV_TOOLS` | `false` | `true` shows the Rush Visualizer and the benchmark endpoints |
 | `INSTANCE_ID` | `local` (Render: its instance id) | The name of this backend copy, shown in live streams (hover the seat map's Live pill) |
 | `LIVE_MAX_CONNECTIONS` | `2000` | Live streams one copy keeps open; more get 503 and the browser polls instead |
+| `METRICS_TOKEN` | *(empty: metrics closed)* | The password Prometheus / Grafana Cloud uses to read `/actuator/prometheus` |
 
 ## API overview
 
@@ -278,6 +309,8 @@ cd frontend; npm test; npm run lint
 | `GET /api/gate/events`, `GET /api/gate/events/{id}/stats`, `POST /api/gate/scan` | Gate staff and admins |
 | `GET/POST/DELETE /api/admin/staff…` | Admin |
 | `POST/PUT/DELETE /api/events…`, `/api/venues…`, `/api/admin/…` | Admin |
+| `GET /actuator/health` | Public |
+| `GET /actuator/prometheus` | `METRICS_TOKEN` (Bearer, or Basic password) |
 
 You can try the raw API with [backend/requests.http](backend/requests.http).
 
@@ -289,4 +322,6 @@ frontend/   React website
 loadtest/   k6 scripts for the benchmarks
 scripts/    start/stop helpers and demo data
 docs/       benchmarks, learning notes, screenshots
+deploy/     nginx load balancer config (docker compose)
+monitoring/ Prometheus config + the Grafana dashboard
 ```

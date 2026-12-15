@@ -1,5 +1,6 @@
 package com.tixrush.gate;
 
+import com.tixrush.common.BusinessMetrics;
 import com.tixrush.common.NotFoundException;
 import com.tixrush.order.Order;
 import com.tixrush.seat.SeatLabel;
@@ -52,8 +53,10 @@ public class GateService {
     private final TicketSigner signer;
     private final TicketRepository tickets;
     private final JdbcClient jdbc;
+    private final BusinessMetrics metrics;
 
-    public GateService(TicketSigner signer, TicketRepository tickets, JdbcClient jdbc) {
+    public GateService(TicketSigner signer, TicketRepository tickets, JdbcClient jdbc, BusinessMetrics metrics) {
+        this.metrics = metrics;
         this.signer = signer;
         this.tickets = tickets;
         this.jdbc = jdbc;
@@ -61,6 +64,12 @@ public class GateService {
 
     @Transactional
     public ScanResponse scan(String payload, long eventId, String gate, Long staffUserId) {
+        ScanResponse response = check(payload, eventId, gate, staffUserId);
+        metrics.gateScan(response.result().name()); // admitted / already used / ... per second, on the dashboard
+        return response;
+    }
+
+    private ScanResponse check(String payload, long eventId, String gate, Long staffUserId) {
         String gateName = gate.trim();
         Optional<TicketSigner.Verified> verified = signer.verify(payload);
         if (verified.isEmpty()) {

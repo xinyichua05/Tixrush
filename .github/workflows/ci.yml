@@ -2,7 +2,7 @@
 #   backend   - all Spring Boot tests, against throwaway Postgres/Redis/RabbitMQ containers (Testcontainers)
 #   frontend  - lint, tests and a production build of the React site
 #   docker    - builds the real image, starts the whole system with docker compose (3 backend copies
-#               behind nginx), and pokes it
+#               behind nginx, plus Prometheus + Grafana), and pokes it
 # Render deploys only after all three pass.
 name: CI
 
@@ -98,7 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Build and start everything
-        run: docker compose up -d --build --wait --wait-timeout 300
+        run: docker compose --profile monitoring up -d --build --wait --wait-timeout 300
       - name: Smoke test
         run: |
           set -e
@@ -116,6 +116,28 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/nope)
           test "$code" != "200"
           echo "unknown api path: $code (not the website)"
+      - name: Monitoring (Prometheus + Grafana)
+        run: |
+          set -e
+          # The metrics page needs METRICS_TOKEN (docker compose uses the dev one).
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/actuator/prometheus)
+          test "$code" = "401"
+          echo "metrics without the token: $code"
+          curl -fsS -H 'Authorization: Bearer dev-metrics-token' http://localhost:8080/actuator/prometheus | grep -c '^tixrush_queue_depth{' > /dev/null
+          echo "metrics with the token: served"
+          # Prometheus reads all 3 copies (give it up to a minute for the first rounds).
+          for i in $(seq 30); do
+            up=$(curl -fsS http://localhost:9090/api/v1/targets | python3 -c "import sys,json; print(sum(t['health'] == 'up' for t in json.load(sys.stdin)['data']['activeTargets']))" || echo 0)
+            test "$up" = "3" && break
+            sleep 2
+          done
+          echo "prometheus targets up: $up"
+          test "$up" = "3"
+          # Grafana answers and has the TixRush dashboard loaded.
+          for i in $(seq 30); do curl -fsS http://localhost:3000/api/health > grafana.json && break; sleep 2; done
+          python3 -c "import json; assert json.load(open('grafana.json'))['database'] == 'ok'"
+          curl -fsS http://localhost:3000/api/dashboards/uid/tixrush | grep -c '"title":"TixRush"' > /dev/null
+          echo "grafana: healthy, dashboard loaded"
       - name: Several copies behind the load balancer
         run: |
           set -e
@@ -151,7 +173,7 @@ jobs:
           echo "one copy down: still serving"
       - name: Show the logs if something failed
         if: failure()
-        run: docker compose logs app1 app2 app3 lb
+        run: docker compose --profile monitoring logs app1 app2 app3 lb prometheus grafana
       - name: Stop
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile monitoring down -v

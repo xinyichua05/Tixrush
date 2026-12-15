@@ -38,7 +38,7 @@ public class WaitingRoomService {
             RedisScript.of(new ClassPathResource("redis/admit_batch.lua"), List.class);
 
     /** Events whose buyers need a pass. In Redis, so EVERY copy of the backend enforces the line. */
-    static final String ACTIVE_KEY = "tixrush:wr:active";
+    public static final String ACTIVE_KEY = "tixrush:wr:active";
     /** How long a copy trusts its own memory of "is this event gated?" before asking Redis again. */
     static final Duration ACTIVE_CACHE = Duration.ofSeconds(2);
 

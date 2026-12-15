@@ -1,5 +1,6 @@
 package com.tixrush.order;
 
+import com.tixrush.common.BusinessMetrics;
 import org.springframework.beans.factory.annotation.Value;
 import com.tixrush.waitingroom.WaitingRoomService;
 import org.springframework.http.HttpStatus;
@@ -40,11 +41,13 @@ public class PurchaseController {
     private final IdempotencyService idempotency;
     private final WaitingRoomService waitingRoom;
     private final boolean devTools;
+    private final BusinessMetrics metrics;
 
     public PurchaseController(PurchaseService purchaseService, TicketTypePurchaseService ticketTypePurchase,
                               RateLimiter rateLimiter,
                               IdempotencyService idempotency, WaitingRoomService waitingRoom,
-                              @Value("${tixrush.dev-tools.enabled:false}") boolean devTools) {
+                              @Value("${tixrush.dev-tools.enabled:false}") boolean devTools, BusinessMetrics metrics) {
+        this.metrics = metrics;
         this.purchaseService = purchaseService;
         this.ticketTypePurchase = ticketTypePurchase;
         this.rateLimiter = rateLimiter;
@@ -66,7 +69,25 @@ public class PurchaseController {
         String chosen = devTools ? strategy : QUEUE;
 
         // A replayed request (same key) returns the stored answer and skips everything inside.
-        IdempotencyService.Outcome outcome = idempotency.execute(userId, idempotencyKey, () -> {
+        IdempotencyService.Outcome outcome;
+        try {
+            outcome = buy(eventId, userId, chosen, idempotencyKey, choice);
+        } catch (RuntimeException e) {
+            metrics.order(BusinessMetrics.orderOutcome(e)); // sold out, too busy, ... (the dashboard counts them)
+            throw e;
+        }
+        metrics.order(outcome.replayed() ? "replayed" : "held");
+
+        OrderResponse body = outcome.response();
+        HttpStatus status = OrderResponse.QUEUED.equals(body.status()) ? HttpStatus.ACCEPTED : HttpStatus.CREATED;
+        return ResponseEntity.status(status)
+                .header("Idempotent-Replayed", String.valueOf(outcome.replayed()))
+                .body(body);
+    }
+
+    private IdempotencyService.Outcome buy(Long eventId, Long userId, String chosen, String idempotencyKey,
+                                           PurchaseRequest choice) {
+        return idempotency.execute(userId, idempotencyKey, () -> {
             waitingRoom.checkPass(eventId, userId); // 403 if this sale has a line and it's not your turn
             rateLimiter.checkBuyAllowed(userId);   // 429 before we spend any DB/Redis work on buying
             OrderResponse order = choice != null && choice.ticketTypeId() != null
@@ -75,12 +96,6 @@ public class PurchaseController {
             waitingRoom.passUsed(eventId, userId, order); // one pass = one order (1-4 tickets)
             return order;
         });
-
-        OrderResponse body = outcome.response();
-        HttpStatus status = OrderResponse.QUEUED.equals(body.status()) ? HttpStatus.ACCEPTED : HttpStatus.CREATED;
-        return ResponseEntity.status(status)
-                .header("Idempotent-Replayed", String.valueOf(outcome.replayed()))
-                .body(body);
     }
 
     /**

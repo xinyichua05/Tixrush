@@ -2,6 +2,7 @@
 # backend behind a load balancer (nginx), sharing one Postgres, Redis and RabbitMQ.
 #   docker compose up --build        ->  http://localhost:8080  (website + API, through nginx)
 #   docker compose down              (add -v to also delete the database)
+#   docker compose --profile monitoring up --build   ->  also Prometheus + Grafana: http://localhost:3000
 #
 # Try it: curl -sI http://localhost:8080/api/events | grep X-Served-By   (run it a few times: app-1, app-2, app-3)
 # Stop one copy and the site keeps working:  docker compose stop app2
@@ -34,6 +35,8 @@ x-app-env: &app-env
   RESEND_API_KEY: ${RESEND_API_KEY:-}
   EMAIL_FROM: ${EMAIL_FROM:-TixRush <onboarding@resend.dev>}
   DEV_TOOLS: ${DEV_TOOLS:-false}
+  # The password Prometheus uses to read /actuator/prometheus (dev only, see monitoring/prometheus.yml).
+  METRICS_TOKEN: dev-metrics-token
 
 services:
   app1:
@@ -105,6 +108,35 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
+
+  # --- Monitoring: only with  docker compose --profile monitoring up ---
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    ports:
+      - "9090:9090"     # Prometheus itself: http://localhost:9090/targets shows the 3 copies
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - app1
+      - app2
+      - app3
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [monitoring]
+    ports:
+      - "3000:3000"     # http://localhost:3000 -> opens on the TixRush dashboard, no login (local only)
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tixrush.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
 
 volumes:
   pgdata:

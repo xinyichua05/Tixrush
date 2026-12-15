@@ -1,5 +1,6 @@
 package com.tixrush.payment;
 
+import com.tixrush.common.BusinessMetrics;
 import com.tixrush.common.BadRequestException;
 import com.tixrush.common.ConflictException;
 import com.tixrush.common.NotFoundException;
@@ -60,11 +61,14 @@ public class PaymentService {
     private final TransactionTemplate tx;
     private final TicketService ticketService;
     private final OrderEmails orderEmails;
+    private final BusinessMetrics metrics;
 
     public PaymentService(PaymentGateway gateway, PaymentRepository payments, PaymentProperties props,
                           OrderRepository orderRepository, EventRepository eventRepository,
                           TicketTypeRepository ticketTypeRepository, SeatRepository seatRepository,
-                          TransactionTemplate tx, TicketService ticketService, OrderEmails orderEmails) {
+                          TransactionTemplate tx, TicketService ticketService, OrderEmails orderEmails,
+                          BusinessMetrics metrics) {
+        this.metrics = metrics;
         this.ticketService = ticketService;
         this.orderEmails = orderEmails;
         this.gateway = gateway;
@@ -186,6 +190,7 @@ public class PaymentService {
             // The same conditional UPDATE as the old test button: PENDING_PAYMENT -> PAID, only before expires_at.
             boolean ours = order != null && orderRepository.payIfPending(p.reservationId(), order.getUserId(), Instant.now()) == 1;
             if (ours) {
+                metrics.payment("paid");
                 payments.finish(sessionId, PaymentRepository.PAID, status.paymentIntentId());
                 // Paid: create the e-tickets now (re-read: the UPDATE above changed the status), and email
                 // them once this transaction has committed.

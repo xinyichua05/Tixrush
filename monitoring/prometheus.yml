@@ -1,0 +1,15 @@
+# Prometheus for docker compose (docker compose --profile monitoring up).
+# Every 5 s it reads /actuator/prometheus from each backend copy, using the dev METRICS_TOKEN that
+# docker-compose.yml gives the copies. (The live site is read by Grafana Cloud instead: see the README.)
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: tixrush
+    metrics_path: /actuator/prometheus
+    authorization:
+      type: Bearer
+      credentials: dev-metrics-token
+    static_configs:
+      - targets: ["app1:8080", "app2:8080", "app3:8080"]

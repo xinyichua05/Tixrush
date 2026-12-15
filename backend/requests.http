@@ -256,6 +256,10 @@ Authorization: Bearer {{adminToken}}
 GET {{base}}/api/admin/redis/ping
 Authorization: Bearer {{adminToken}}
 
+### Everything Prometheus / Grafana read. Needs METRICS_TOKEN (set it before starting the backend) -> 200, else 401
+GET {{base}}/actuator/prometheus
+Authorization: Bearer your-metrics-token
+
 ### Optimistic retry counter (Micrometer metric)
 GET {{base}}/actuator/metrics/tixrush.purchase.optimistic.retries
 Authorization: Bearer {{adminToken}}
