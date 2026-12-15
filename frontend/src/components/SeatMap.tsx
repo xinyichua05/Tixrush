@@ -9,12 +9,14 @@ import { formatPrice } from '../lib/format'
 import { formatSeats } from '../lib/seats'
 import { holdText, MAX_PER_PERSON, type PracticeOptions } from '../lib/tickets'
 import { useBuy } from '../lib/useBuy'
+import { pollInterval, useLiveEvent } from '../lib/useLiveEvent'
 import { ErrorMessage, Loading } from './ui'
 
 /**
  * The seat map of one seated zone: tap the exact seats you want (up to 4), then Continue to payment
  * (which holds them for 10 minutes and opens checkout).
- *   - taken seats are grey; the list of taken seats refreshes every 4 s while the map is open
+ *   - taken seats are grey, and grey out LIVE: the server pushes every change (useLiveEvent);
+ *     if the live stream is down, the list is re-fetched every 4 s instead
  *   - if someone else takes a seat you had chosen, it drops out of your choice and you're told
  *   - the server has the last word: if two people click the same seat at the same moment,
  *     exactly one gets it and the other sees "was just taken"
@@ -23,6 +25,7 @@ export function SeatMap({ event, type, practice }: { event: EventResponse; type:
   const { user } = useAuth()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const live = useLiveEvent(event.id)
   const layout = useQuery({
     queryKey: ['seat-layout', event.id, type.id],
     queryFn: () => getSeatLayout(event.id, type.id),
@@ -31,7 +34,7 @@ export function SeatMap({ event, type, practice }: { event: EventResponse; type:
   const taken = useQuery({
     queryKey: ['seats-taken', event.id, type.id],
     queryFn: () => getTakenSeats(event.id, type.id),
-    refetchInterval: practice?.seatPollMs ?? 4000,
+    refetchInterval: pollInterval(live.status, practice?.seatPollMs ?? 4000),
   })
   const { phase, message, coolingDown, secondsLeft, buy } = useBuy(event.id, {
     onBought: practice?.onBought,
@@ -88,6 +91,12 @@ export function SeatMap({ event, type, practice }: { event: EventResponse; type:
         <span><i className="seat-key is-taken" /> Taken</span>
         <span><i className="seat-key is-chosen" /> Your choice</span>
         <span className="seat-legend-price">{formatPrice(type.price)} each · {free.toLocaleString()} free</span>
+        <span
+          className={`seat-live is-${live.status}`}
+          title={live.copy ? `Live updates from server ${live.copy}` : 'Refreshing every few seconds'}
+        >
+          {live.status === 'live' ? 'Live' : 'Auto-refresh'}
+        </span>
       </div>
 
       <div className="seat-grid-wrap">

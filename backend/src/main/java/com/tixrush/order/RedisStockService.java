@@ -2,8 +2,10 @@ package com.tixrush.order;
 
 import com.tixrush.common.NotFoundException;
 import com.tixrush.common.BadRequestException;
+import com.tixrush.common.StockKeys;
 import com.tixrush.event.EventRepository;
 import com.tixrush.event.TicketTypeRepository;
+import com.tixrush.live.LiveBus;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -30,12 +32,14 @@ public class RedisStockService {
     private final StringRedisTemplate redis;
     private final EventRepository eventRepository;
     private final TicketTypeRepository ticketTypeRepository;
+    private final LiveBus live;
 
     public RedisStockService(StringRedisTemplate redis, EventRepository eventRepository,
-                             TicketTypeRepository ticketTypeRepository) {
+                             TicketTypeRepository ticketTypeRepository, LiveBus live) {
         this.redis = redis;
         this.eventRepository = eventRepository;
         this.ticketTypeRepository = ticketTypeRepository;
+        this.live = live;
     }
 
     /** @return true = got a ticket, false = sold out */
@@ -44,6 +48,9 @@ public class RedisStockService {
         if (result == -1) {          // first buyer for this event: copy stock from the DB
             loadStockFromDatabase(eventId);
             result = runReserve(eventId);
+        }
+        if (result == 1) {
+            live.changed(eventId, null, false);
         }
         return result == 1;
     }
@@ -54,6 +61,7 @@ public class RedisStockService {
      */
     public void release(Long eventId) {
         redis.execute(RELEASE, List.of(key(eventId)));
+        live.changed(eventId, null, false);
     }
 
     public Integer getStock(Long eventId) {
@@ -69,6 +77,7 @@ public class RedisStockService {
     /** Remove the counter; the next purchase reloads it from the DB. */
     public void clear(Long eventId) {
         redis.delete(key(eventId));
+        live.reset(eventId);
     }
 
     private long runReserve(Long eventId) {
@@ -93,6 +102,6 @@ public class RedisStockService {
     }
 
     private static String key(Long eventId) {
-        return "tixrush:stock:event:" + eventId;
+        return StockKeys.pool(eventId);
     }
 }

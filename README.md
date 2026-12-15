@@ -22,6 +22,7 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
 
 **For fans**
 - **Browse concerts** with live "tickets left" counts.
+- **Watch seats go live:** the seat map greys out a seat the moment anyone holds it, and "N left" drops without a refresh. The server pushes every change (Server-Sent Events); see [Live updates](#live-updates).
 - **Choose a zone** (VIP, CAT 1, Rock Zone…). In seated zones, **pick exact seats on the map** or let TixRush choose the **best seats side by side**.
 - **Get tickets held for 10 minutes** while you pay, with a countdown. If you don't pay in time, or you cancel, they go back on sale automatically.
 - **Pay through Stripe Checkout** in test mode, no real money: by card (`4242 4242 4242 4242`), **FPX** (Malaysian online banking) or **GrabPay**. Methods not switched on in the Stripe Dashboard fall back to card only.
@@ -87,6 +88,21 @@ The test: 500 tickets, 5,000 attempts, 200 concurrent buyers, using k6.
   - safe double-clicks
 
 Full details are in [docs/benchmarks.md](docs/benchmarks.md).
+
+## Live updates
+
+The seat map and "N left" used to ask the server every 4–5 seconds. Now the server **pushes** each change, like a live scoreboard:
+
+```
+hold / release seats ─► LiveBus: "event 42, zone 7 changed" ─► Redis pub/sub (one PUBLISH per 100 ms)
+    ─► every backend copy ─► LiveHub reads the current seats + stock from Redis (every 250 ms)
+    ─► only what changed ─► Server-Sent Events ─► each browser on that event
+```
+
+- **SSE, not WebSockets:** the news only flows one way (server → browser). SSE is plain HTTP, passes through every proxy and load balancer, and the browser's `EventSource` reconnects by itself.
+- **Redis pub/sub** lets a seat held on one backend copy reach browsers connected to *any* copy. The messages are only hints ("zone 7 changed"); each copy reads the real state from Redis when it pushes, so hints arriving out of order can never show a taken seat as free.
+- **Coalescing keeps a rush cheap:** changes are collected and pushed every 250 ms. 1,000 holds a second become 4 small messages a second per browser, and 4 Redis reads a second per copy, however many people are watching.
+- **Polling is the safety net:** every 30 s while live, back to every 4–5 s if the stream is down (too many viewers on one copy → 503, server restarting, a proxy that blocks streams). After reconnecting, the browser fetches one fresh picture, so nothing missed is lost.
 
 ## Tech stack
 
@@ -206,6 +222,8 @@ cd frontend; npm test; npm run lint
 | `DB_POOL_SIZE` | `20` | Max database connections (8 on the free server) |
 | `PORT` | `8080` | Set by the host online; also switches on the "no development secrets" check |
 | `DEV_TOOLS` | `false` | `true` shows the Rush Visualizer and the benchmark endpoints |
+| `INSTANCE_ID` | `local` (Render: its instance id) | The name of this backend copy, shown in live streams (hover the seat map's Live pill) |
+| `LIVE_MAX_CONNECTIONS` | `2000` | Live streams one copy keeps open; more get 503 and the browser polls instead |
 
 ## API overview
 
@@ -214,6 +232,7 @@ cd frontend; npm test; npm run lint
 | `POST /api/auth/register` → `/register/verify` (`/register/resend`), `POST /api/auth/login` | Public |
 | `POST /api/auth/password/forgot`, `POST /api/auth/password/reset` | Public |
 | `GET /api/events`, `GET /api/events/{id}`, `GET /api/events/{id}/ticket-types/{typeId}/seats` | Public |
+| `GET /api/events/{id}/live` (Server-Sent Events: `hello`, `seats`, `stock`, `reset`) | Public |
 | `POST /api/events/{id}/purchases?strategy=queue` (optional `Idempotency-Key` header) | Logged in, max 5/min |
 | `GET /api/orders/mine`, `GET /api/orders/{rid}`, `POST /api/orders/{rid}/cancel`, `GET /api/orders/{rid}/tickets`, `GET /api/orders/{rid}/tickets.pdf` | Logged in, own orders only |
 | `POST /api/orders/{rid}/checkout`, `POST /api/orders/{rid}/payment/check` | Logged in, own orders only (Stripe) |
@@ -228,7 +247,7 @@ You can try the raw API with [backend/requests.http](backend/requests.http).
 ## Project layout
 
 ```
-backend/    Spring Boot API: event, order, seat, venue, payment, waitingroom, demo (practice rush)
+backend/    Spring Boot API: event, order, seat, venue, payment, waitingroom, live (pushed updates), demo (practice rush)
 frontend/   React website
 loadtest/   k6 scripts for the benchmarks
 scripts/    start/stop helpers and demo data

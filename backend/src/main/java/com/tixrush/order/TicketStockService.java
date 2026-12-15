@@ -3,6 +3,7 @@ package com.tixrush.order;
 import com.tixrush.common.NotFoundException;
 import com.tixrush.common.StockKeys;
 import com.tixrush.event.TicketTypeRepository;
+import com.tixrush.live.LiveBus;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
@@ -46,10 +47,12 @@ public class TicketStockService {
 
     private final StringRedisTemplate redis;
     private final TicketTypeRepository ticketTypeRepository;
+    private final LiveBus live;
 
-    public TicketStockService(StringRedisTemplate redis, TicketTypeRepository ticketTypeRepository) {
+    public TicketStockService(StringRedisTemplate redis, TicketTypeRepository ticketTypeRepository, LiveBus live) {
         this.redis = redis;
         this.ticketTypeRepository = ticketTypeRepository;
+        this.live = live;
     }
 
     public Result tryReserve(Long eventId, Long ticketTypeId, Long userId, int quantity) {
@@ -61,6 +64,7 @@ public class TicketStockService {
         long code = r.get(0);
         long number = r.get(1);
         if (code == 1) {
+            live.changed(eventId, ticketTypeId, false); // "N left" drops on every open event page
             return new Result(Outcome.OK, number);
         }
         return new Result(code == -2 ? Outcome.OVER_LIMIT : Outcome.NOT_ENOUGH, number);
@@ -70,6 +74,7 @@ public class TicketStockService {
     public void release(Long eventId, Long ticketTypeId, Long userId, int quantity) {
         redis.execute(RELEASE, List.of(stockKey(eventId, ticketTypeId), boughtKey(eventId, userId)),
                 String.valueOf(quantity));
+        live.changed(eventId, ticketTypeId, false);
     }
 
     public Integer getStock(Long eventId, Long ticketTypeId) {
@@ -83,6 +88,7 @@ public class TicketStockService {
             redis.delete(ticketTypeIds.stream()
                     .flatMap(t -> java.util.stream.Stream.of(stockKey(eventId, t), StockKeys.seats(eventId, t)))
                     .toList());
+            live.reset(eventId); // rebuilt: open pages reload the whole picture
         }
     }
 

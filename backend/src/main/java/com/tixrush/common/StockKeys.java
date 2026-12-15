@@ -9,6 +9,11 @@ public final class StockKeys {
     private StockKeys() {
     }
 
+    /** Tickets left of an old single-pool event (no ticket types): "tixrush:stock:event:42" = "500". */
+    public static String pool(Long eventId) {
+        return "tixrush:stock:event:" + eventId;
+    }
+
     /** Tickets left of one ticket type: "tixrush:stock:event:42:type:7" = "1600". */
     public static String stock(Long eventId, Long ticketTypeId) {
         return "tixrush:stock:event:" + eventId + ":type:" + ticketTypeId;

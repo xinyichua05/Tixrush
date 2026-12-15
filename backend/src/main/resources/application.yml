@@ -76,6 +76,16 @@ tixrush:
   admin:
     email: ${ADMIN_EMAIL:admin@tixrush.local}
     password: ${ADMIN_PASSWORD:admin12345}
+  # The name of THIS copy of the backend ("app-2"), shown in live streams, logs and metrics.
+  # docker compose sets INSTANCE_ID per copy; Render sets RENDER_INSTANCE_ID.
+  instance-id: ${INSTANCE_ID:${RENDER_INSTANCE_ID:local}}
+  # Live seat map / "N left" (Server-Sent Events + Redis pub/sub). See LiveHub.
+  live:
+    publish-every: 100ms     # collected change hints -> one Redis PUBLISH
+    flush-every: 250ms       # read the new numbers, push them to this copy's browsers
+    heartbeat-every: 20s     # keeps proxies from closing quiet streams
+    max-connections: ${LIVE_MAX_CONNECTIONS:2000}
+    stream-timeout: 30m      # then the browser reconnects by itself
   cache:
     # How long GET /api/events/{id} is served from Redis before re-reading Postgres.
     event-ttl: 5s
