@@ -39,7 +39,7 @@ public class RateLimiter {
     /** Throws RateLimitedException (HTTP 429) when the user is over the limit. */
     public void checkBuyAllowed(Long userId) {
         if (buysPerMinute <= 0) {
-            return; // disabled (bench profile)
+            return; // disabled (buys-per-minute: 0)
         }
         long now = Instant.now().getEpochSecond();
         long window = now / WINDOW_SECONDS;

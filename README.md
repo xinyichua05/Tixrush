@@ -49,7 +49,6 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
 - **Gate staff:** make any account a STAFF member (the third role, next to USER and ADMIN) or turn it back.
 - **Create, edit and delete events**, with a poster image and ticket types.
 - **Venues** with zones and seating plans (rows × seats), reused across events.
-- **The Rush Visualizer** (http://localhost:8080/visualizer/, with `DEV_TOOLS=true`): fire thousands of simulated buyers at each of the 5 purchase versions and watch for overselling live.
 
 ## How a purchase survives the rush
 
@@ -69,7 +68,7 @@ Buy ─► rate limit (Redis) ─► idempotency key ─► reserve stock/seats 
 
   Every check uses the same idempotent sync. A payment that arrives after the hold expired is **refunded automatically**.
 
-The purchase step is built **five ways** and benchmarked side by side:
+**Why Redis + a queue?** While building TixRush, the purchase step was written five ways and load-tested side by side. Only the last version ships today; the older ones were removed once they had made their point:
 
 | Version | Req/s | p95 | Oversold |
 |---|---|---|---|
@@ -79,7 +78,7 @@ The purchase step is built **five ways** and benchmarked side by side:
 | v4a Redis atomic counter* | ~557 | ~290 ms | 0 ✅ (but DB stock not updated) |
 | v4 Redis + RabbitMQ queue** | ~900–1,000 (rush only) | ~500–560 ms | 0 ✅ + DB in step, payment hold, idempotency |
 
-The test: 500 tickets, 5,000 attempts, 200 concurrent buyers, using k6.
+The test: 500 tickets, 5,000 attempts, 200 concurrent buyers (k6), all on one laptop.
 - \* Redis runs on Upstash in Singapore, about 20–30 ms per round trip.
 - \*\* RabbitMQ runs on CloudAMQP in Tokyo, about 95 ms per round trip. The queue trades a little latency for:
   - a capped database load
@@ -87,7 +86,11 @@ The test: 500 tickets, 5,000 attempts, 200 concurrent buyers, using k6.
   - payment holds
   - safe double-clicks
 
-Full details are in [docs/benchmarks.md](docs/benchmarks.md).
+What the numbers taught:
+- **Naive "read, then write"** sold almost 5,000 tickets for 500 seats: buyers overwrite each other's update (a *lost update*).
+- **A database lock** is correct, but every waiting buyer holds a DB connection, so the connection pool runs out first in a big rush.
+- **Optimistic locking** is correct but wasteful when everyone fights over one row: about 8 failed tries per ticket sold.
+- **Redis + a queue** is correct and keeps the database load flat however many fans arrive. It also brings the payment hold and safe double-clicks.
 
 ## Live updates
 
@@ -167,7 +170,7 @@ Note: reading the metrics every minute keeps the free Render server awake around
 | Data | PostgreSQL 18, Redis (Upstash), RabbitMQ (CloudAMQP) |
 | Payments | Stripe Checkout (test mode) via `stripe-java` |
 | Frontend | React 19, TypeScript, Vite, React Router, TanStack Query |
-| Testing | JUnit + Spring Boot Test + Testcontainers (80+ tests), Vitest + React Testing Library (90+ tests), k6 load tests |
+| Testing | JUnit + Spring Boot Test + Testcontainers, Vitest + React Testing Library |
 | Delivery | Docker (one image: website + API), Docker Compose, GitHub Actions CI, Render, Supabase Storage |
 | Monitoring | Micrometer, Prometheus, Grafana (Grafana Cloud for the live site) |
 
@@ -196,7 +199,7 @@ The admin login is `admin@tixrush.local` / `admin12345`.
 - **Every push runs [CI](.github/workflows/ci.yml) on GitHub Actions:**
   1. **Backend tests** run against throwaway Postgres, Redis and RabbitMQ containers (Testcontainers), so every run starts clean and shares nothing.
   2. **Frontend** lint, tests and a production build.
-  3. **A smoke test** builds the Docker image, starts everything with Compose (3 app copies + nginx), and checks the site, the API, a deep link, that developer tools are hidden, that requests are spread over the copies, that a purchase reaches live streams on **every** copy, that Prometheus reads all 3 copies and Grafana loads the dashboard, and that the site survives a copy going down.
+  3. **A smoke test** builds the Docker image, starts everything with Compose (3 app copies + nginx), and checks the site, the API, a deep link, that requests are spread over the copies, that a purchase reaches live streams on **every** copy, that Prometheus reads all 3 copies and Grafana loads the dashboard, and that the site survives a copy going down.
 - **The live site:**
   - **Deploy:** Render runs the image and deploys only after CI is green ([render.yaml](render.yaml)).
   - **Database:** Neon (Postgres). Redis and RabbitMQ use their own production instances.
@@ -283,12 +286,11 @@ cd frontend; npm test; npm run lint
 | `TICKET_SIGNING_PRIVATE_KEY`, `TICKET_SIGNING_PUBLIC_KEY` | dev key pair | Ed25519 keys that sign ticket QR codes. **Make your own before deploying:** `java backend/tools/TicketKeyGen.java` |
 | `RESEND_API_KEY` | *(empty: emails are printed in the backend console)* | [Resend](https://resend.com) API key `re_…`. Required on a server |
 | `EMAIL_FROM` | `TixRush <onboarding@resend.dev>` | Sender. Resend's test sender only delivers to your own Resend account's email: to email anyone, verify a domain in Resend and use e.g. `TixRush <tickets@yourdomain.com>` |
-| `EMAIL_VERIFICATION` | `true` | `false` = sign up without the emailed code (the `bench` profile does this for k6). Refused on a server |
+| `EMAIL_VERIFICATION` | `true` | `false` = sign up without the emailed code (local testing only). Refused on a server |
 | `PAYMENT_HOLD` | `10m` | How long an unpaid order holds its tickets (try `1m` to watch them come back). Holds over 2.5 minutes also get the "2 minutes left" email (try `3m` to see it after a minute) |
 | `STORAGE_BUCKET`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_PUBLIC_URL` | *(empty: pictures in Postgres)* | S3-compatible object storage for pictures (Supabase Storage online) |
 | `DB_POOL_SIZE` | `20` | Max database connections (8 on the free server) |
 | `PORT` | `8080` | Set by the host online; also switches on the "no development secrets" check |
-| `DEV_TOOLS` | `false` | `true` shows the Rush Visualizer and the benchmark endpoints |
 | `INSTANCE_ID` | `local` (Render: its instance id) | The name of this backend copy, shown in live streams (hover the seat map's Live pill) |
 | `LIVE_MAX_CONNECTIONS` | `2000` | Live streams one copy keeps open; more get 503 and the browser polls instead |
 | `METRICS_TOKEN` | *(empty: metrics closed)* | The password Prometheus / Grafana Cloud uses to read `/actuator/prometheus` |
@@ -301,7 +303,7 @@ cd frontend; npm test; npm run lint
 | `POST /api/auth/password/forgot`, `POST /api/auth/password/reset` | Public |
 | `GET /api/events`, `GET /api/events/{id}`, `GET /api/events/{id}/ticket-types/{typeId}/seats` | Public |
 | `GET /api/events/{id}/live` (Server-Sent Events: `hello`, `seats`, `stock`, `reset`) | Public |
-| `POST /api/events/{id}/purchases?strategy=queue` (optional `Idempotency-Key` header) | Logged in, max 5/min |
+| `POST /api/events/{id}/purchases` (optional `Idempotency-Key` header) | Logged in, max 5/min |
 | `GET /api/orders/mine`, `GET /api/orders/{rid}`, `POST /api/orders/{rid}/cancel`, `GET /api/orders/{rid}/tickets`, `GET /api/orders/{rid}/tickets.pdf` | Logged in, own orders only |
 | `POST /api/orders/{rid}/checkout`, `POST /api/orders/{rid}/payment/check` | Logged in, own orders only (Stripe) |
 | `POST /api/payments/stripe/webhook` | Stripe (signature-checked) |
@@ -319,9 +321,8 @@ You can try the raw API with [backend/requests.http](backend/requests.http).
 ```
 backend/    Spring Boot API: event, order, seat, venue, payment, waitingroom, live (pushed updates), demo (practice rush)
 frontend/   React website
-loadtest/   k6 scripts for the benchmarks
 scripts/    start/stop helpers and demo data
-docs/       benchmarks, learning notes, screenshots
+docs/       screenshots
 deploy/     nginx load balancer config (docker compose)
 monitoring/ Prometheus config + the Grafana dashboard
 ```

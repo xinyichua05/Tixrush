@@ -27,10 +27,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The real site (dev tools OFF, the default): no developer pages, no choosing the buy version,
+ * The real site: no developer pages, no choosing the buy version,
  * and Practice rush events/tickets never show up in the real shop.
  */
 @Import(TestcontainersConfiguration.class)
@@ -65,10 +66,10 @@ class PublicModeTest {
     }
 
     @Test
-    void developerPagesAndEndpoints_areHidden() throws Exception {
+    void removedDeveloperPagesAndEndpoints_areGone() throws Exception {
         String token = adminToken();
-        mockMvc.perform(get("/visualizer/")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/visualizer/app.js")).andExpect(status().isUnauthorized());
+        // The old visualizer page is now just an unknown website page (React shows "not found").
+        mockMvc.perform(get("/visualizer/app.js")).andExpect(forwardedUrl("/index.html"));
         mockMvc.perform(get("/api/admin/rush").header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/admin/events/" + realEventId + "/stats").header("Authorization", "Bearer " + token))

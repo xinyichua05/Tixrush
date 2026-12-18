@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 50 shared "pretend buyer" accounts, used by the visualizer rush and the Live Rush bot fans.
+ * 50 shared "pretend buyer" accounts, used by the Live Rush bot fans.
  * Orders need a real user id (foreign key), so they exist as rows in users.
  * They never log in, so they all get one random password hashed once (BCrypt is slow on purpose).
  */

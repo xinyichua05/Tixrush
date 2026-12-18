@@ -1,7 +1,5 @@
 package com.tixrush.config;
 
-import org.springframework.security.authorization.AuthorizationDecision;
-import org.springframework.beans.factory.annotation.Value;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -42,8 +40,7 @@ import java.nio.charset.StandardCharsets;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   @Value("${tixrush.dev-tools.enabled:false}") boolean devTools) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 // CSRF protection is for cookie-based logins. We send tokens in a header, so it's off.
                 .csrf(csrf -> csrf.disable())
@@ -54,9 +51,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**", "/actuator/health", "/error").permitAll()
                         // Stripe calls this; it's protected by Stripe's signature (checked inside), not by a login.
                         .requestMatchers(HttpMethod.POST, "/api/payments/stripe/webhook").permitAll()
-                        // The developer visualizer page: public with dev tools on, hidden from everyone otherwise.
-                        .requestMatchers(HttpMethod.GET, "/visualizer", "/visualizer/**")
-                        .access((authentication, context) -> new AuthorizationDecision(devTools))
                         // The React website (its pages, index.html, /assets/...): everyone. Its pages call
                         // the API, and the API rules below decide what each person may do.
                         .requestMatchers(SecurityConfig::isWebsiteRequest).permitAll()
