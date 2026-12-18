@@ -83,7 +83,7 @@ class RushDemoFlowTest {
         assertThat(started.phase()).isEqualTo(RushDemoService.Phase.LOBBY);
 
         // Not your turn (not even in line): the normal buy endpoint says 403.
-        mockMvc.perform(post("/api/events/" + eventId + "/purchases?strategy=queue")
+        mockMvc.perform(post("/api/events/" + eventId + "/purchases")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
 

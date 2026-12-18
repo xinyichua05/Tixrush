@@ -10,8 +10,7 @@ import java.util.UUID;
 /**
  * JSON returned for an order.
  *
- * v1-v3 / v4 part 1: orderId is set, status CONFIRMED, reservationId/expiresAt null.
- * v4 queue: the first reply has orderId = null and status QUEUED (the order isn't in the DB yet),
+ * The first reply has orderId = null and status QUEUED (the order isn't in the DB yet),
  *           plus the reservationId to track it and the payment deadline (expiresAt).
  * Ticket types: ticketTypeId + quantity (1-4) + unitPrice (null in the first QUEUED reply,
  *           because the price is read from the DB when the worker creates the order).

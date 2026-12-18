@@ -34,7 +34,6 @@ x-app-env: &app-env
   # No key = emails (sign-up codes, reset links) are printed in: docker compose logs app1 app2 app3
   RESEND_API_KEY: ${RESEND_API_KEY:-}
   EMAIL_FROM: ${EMAIL_FROM:-TixRush <onboarding@resend.dev>}
-  DEV_TOOLS: ${DEV_TOOLS:-false}
   # The password Prometheus uses to read /actuator/prometheus (dev only, see monitoring/prometheus.yml).
   METRICS_TOKEN: dev-metrics-token
 

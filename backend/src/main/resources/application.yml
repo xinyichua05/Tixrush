@@ -59,11 +59,6 @@ spring:
 
 # Our own settings (read by JwtProperties / AdminProperties).
 tixrush:
-  # Developer tools: the Rush Visualizer page, the benchmark/admin rush endpoints and the
-  # ?strategy= switch (naive/pessimistic/optimistic/redis). OFF for the real site, so customers
-  # always get the safe buy path. Set DEV_TOOLS=true locally to get them back for learning.
-  dev-tools:
-    enabled: ${DEV_TOOLS:false}
   jwt:
     # DEV ONLY default. In production, set the JWT_SECRET env var to a long random value.
     secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
@@ -99,7 +94,7 @@ tixrush:
     buys-per-minute: 5
   orders:
     # Queued orders must be paid within this time, or the ticket goes back on sale.
-    # Try PAYMENT_HOLD=1m to watch it happen in the visualizer.
+    # Try PAYMENT_HOLD=1m to watch unpaid tickets come back on sale.
     payment-hold: ${PAYMENT_HOLD:10m}
   idempotency:
     # How long the answer for an Idempotency-Key is remembered.

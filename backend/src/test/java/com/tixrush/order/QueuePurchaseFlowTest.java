@@ -29,7 +29,7 @@ import java.util.function.BooleanSupplier;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The whole v4 flow against REAL Redis + RabbitMQ + Postgres, with a 5-second payment hold:
+ * The whole buy flow against REAL Redis + RabbitMQ + Postgres, with a 5-second payment hold:
  *   rush -> 202s -> workers create PENDING orders -> one is paid -> the rest expire -> tickets come back.
  */
 @Import(TestcontainersConfiguration.class)
@@ -40,7 +40,7 @@ class QueuePurchaseFlowTest {
     private static final int TICKETS = 20;
     private static final int BUYERS = 100;
 
-    @Autowired PurchaseService purchaseService;
+    @Autowired QueuePurchaseStrategy queuePurchase;
     @Autowired OrderService orderService;
     @Autowired EventRepository eventRepository;
     @Autowired OrderRepository orderRepository;
@@ -73,7 +73,7 @@ class QueuePurchaseFlowTest {
         for (int i = 0; i < BUYERS; i++) {
             pool.submit(() -> {
                 try {
-                    OrderResponse r = purchaseService.purchase("queue", eventId, userId);
+                    OrderResponse r = queuePurchase.purchase(eventId, userId);
                     assertThat(r.status()).isEqualTo(OrderResponse.QUEUED);
                     reservations.add(r.reservationId());
                 } catch (SoldOutException e) {

@@ -114,11 +114,6 @@ public class Event {
         availableTickets--;
     }
 
-    /** Puts every ticket back (used only to rerun benchmarks on the same event). */
-    public void resetStock() {
-        availableTickets = totalTickets;
-    }
-
     /** The Live Rush demo reuses one event: every run starts fresh with this many tickets. */
     public void restartSale(int tickets, Instant saleStartsAt) {
         this.totalTickets = tickets;

@@ -2,7 +2,7 @@
 --
 -- Redis runs a Lua script as ONE uninterruptible step: no other command can run in
 -- between the GET and the DECR. That's what makes "check, then take" safe here,
--- exactly the step the naive version got wrong.
+-- exactly the step that goes wrong when you read the stock, then write it back.
 --
 -- KEYS[1] = stock key, e.g. "tixrush:stock:event:42"
 -- Returns:  1 = got a ticket,  0 = sold out,  -1 = stock not loaded into Redis yet

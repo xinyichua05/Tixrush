@@ -20,7 +20,7 @@ import java.util.UUID;
  * whole Event or User through an order, and plain ids keep the hot "buy" path simple.
  * The database still enforces that they exist (FOREIGN KEY in V3__create_orders.sql).
  *
- * Statuses (V4): CONFIRMED (v1-v3, v4 part 1), or PENDING_PAYMENT -> PAID / EXPIRED (v4 queue).
+ * Statuses: PENDING_PAYMENT -> PAID / EXPIRED. (CONFIRMED is from early versions without a payment step.)
  * V9 adds PENDING_PAYMENT -> CANCELLED (the buyer gave the tickets back before paying).
  */
 @Entity

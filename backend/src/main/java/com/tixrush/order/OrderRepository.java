@@ -24,9 +24,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select coalesce(sum(o.quantity), 0) from Order o where o.eventId = :eventId and o.status not in :statuses")
     long sumQuantityByEventIdAndStatusNotIn(@Param("eventId") Long eventId, @Param("statuses") Collection<String> statuses);
 
-    /** Orders that still hold a ticket: pass Order.RELEASED (everything except EXPIRED / CANCELLED). */
-    long countByEventIdAndStatusNotIn(Long eventId, Collection<String> statuses);
-
     Optional<Order> findByReservationIdAndUserId(UUID reservationId, Long userId);
 
     Optional<Order> findByReservationId(UUID reservationId);
