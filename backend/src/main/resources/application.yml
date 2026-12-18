@@ -76,6 +76,21 @@ tixrush:
   admin:
     email: ${ADMIN_EMAIL:admin@tixrush.local}
     password: ${ADMIN_PASSWORD:admin12345}
+  # The name of THIS copy of the backend ("app-2"), shown in live streams, logs and metrics.
+  # docker compose sets INSTANCE_ID per copy; Render sets RENDER_INSTANCE_ID.
+  instance-id: ${INSTANCE_ID:${RENDER_INSTANCE_ID:local}}
+  metrics:
+    # The password Prometheus / Grafana Cloud sends to read /actuator/prometheus
+    # ("Authorization: Bearer <token>", or Basic auth with the token as the password).
+    # Empty = nobody can read it. Set METRICS_TOKEN to a long random value to turn it on.
+    token: ${METRICS_TOKEN:}
+  # Live seat map / "N left" (Server-Sent Events + Redis pub/sub). See LiveHub.
+  live:
+    publish-every: 100ms     # collected change hints -> one Redis PUBLISH
+    flush-every: 250ms       # read the new numbers, push them to this copy's browsers
+    heartbeat-every: 20s     # keeps proxies from closing quiet streams
+    max-connections: ${LIVE_MAX_CONNECTIONS:2000}
+    stream-timeout: 30m      # then the browser reconnects by itself
   cache:
     # How long GET /api/events/{id} is served from Redis before re-reading Postgres.
     event-ttl: 5s
@@ -129,6 +144,9 @@ server:
   forward-headers-strategy: framework
 
 logging:
+  pattern:
+    # Every log line names the copy that wrote it ("INFO [copy-2]"), handy with several copies.
+    level: "%5p [${tixrush.instance-id:local}]"
   level:
     # "debug" prints every SQL statement Hibernate runs (good for learning, too noisy for a real site).
     org.hibernate.SQL: warn
@@ -139,4 +157,14 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      # Every metric says which copy it came from, so the dashboard can split by copy.
+      # (Called "copy", not "instance": Prometheus adds its own "instance" label.)
+      copy: ${tixrush.instance-id:local}
+    distribution:
+      # Response times are counted in these few buckets (enough for p95 and "% under 250 ms")
+      # instead of a full histogram, which keeps the number of series small for Grafana Cloud's free plan.
+      slo:
+        http.server.requests: 50ms,100ms,250ms,500ms,1000ms,2500ms

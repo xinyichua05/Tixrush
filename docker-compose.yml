@@ -1,34 +1,81 @@
-# The whole TixRush system on any computer with Docker:
-#   docker compose up --build        ->  http://localhost:8080  (website + API)
+# The whole TixRush system on any computer with Docker, the way big sites run: THREE copies of the
+# backend behind a load balancer (nginx), sharing one Postgres, Redis and RabbitMQ.
+#   docker compose up --build        ->  http://localhost:8080  (website + API, through nginx)
 #   docker compose down              (add -v to also delete the database)
+#   docker compose --profile monitoring up --build   ->  also Prometheus + Grafana: http://localhost:3000
+#
+# Try it: curl -sI http://localhost:8080/api/events | grep X-Served-By   (run it a few times: app-1, app-2, app-3)
+# Stop one copy and the site keeps working:  docker compose stop app2
 #
 # Everything here is LOCAL and uses dev passwords. Production uses real secrets set on the host.
 # Optional: put STRIPE_SECRET_KEY=sk_test_... in a .env file next to this one for real test payments.
 
+# Settings shared by the three copies (a YAML "anchor": each copy below says <<: *app).
+x-app: &app
+  build: .
+  image: tixrush-app
+  mem_limit: 768m              # each copy's Java heap gets 65% of this (see the Dockerfile)
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+
+x-app-env: &app-env
+  DB_URL: jdbc:postgresql://postgres:5432/tixrush
+  DB_USERNAME: tixrush
+  DB_PASSWORD: tixrush
+  REDIS_URL: redis://redis:6379
+  RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+  FRONTEND_URL: http://localhost:8080
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  # No key = emails (sign-up codes, reset links) are printed in: docker compose logs app1 app2 app3
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  EMAIL_FROM: ${EMAIL_FROM:-TixRush <onboarding@resend.dev>}
+  DEV_TOOLS: ${DEV_TOOLS:-false}
+  # The password Prometheus uses to read /actuator/prometheus (dev only, see monitoring/prometheus.yml).
+  METRICS_TOKEN: dev-metrics-token
+
 services:
-  app:
-    build: .
+  app1:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: app-1
+
+  app2:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: app-2
+
+  app3:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: app-3
+
+  # The load balancer: the only thing published on your computer (see deploy/nginx.conf).
+  lb:
+    image: nginx:1.29-alpine
     ports:
       - "8080:8080"
-    environment:
-      DB_URL: jdbc:postgresql://postgres:5432/tixrush
-      DB_USERNAME: tixrush
-      DB_PASSWORD: tixrush
-      REDIS_URL: redis://redis:6379
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
-      FRONTEND_URL: http://localhost:8080
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      # No key = emails (sign-up codes, reset links) are printed in: docker compose logs app
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-TixRush <onboarding@resend.dev>}
-      DEV_TOOLS: ${DEV_TOOLS:-false}
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      postgres:
+      app1:
         condition: service_healthy
-      redis:
+      app2:
         condition: service_healthy
-      rabbitmq:
+      app3:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   postgres:
     image: postgres:18-alpine
@@ -61,6 +108,35 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
+
+  # --- Monitoring: only with  docker compose --profile monitoring up ---
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    ports:
+      - "9090:9090"     # Prometheus itself: http://localhost:9090/targets shows the 3 copies
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - app1
+      - app2
+      - app3
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [monitoring]
+    ports:
+      - "3000:3000"     # http://localhost:3000 -> opens on the TixRush dashboard, no login (local only)
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tixrush.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
 
 volumes:
   pgdata:

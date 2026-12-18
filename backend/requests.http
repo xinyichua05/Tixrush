@@ -89,6 +89,11 @@ GET {{base}}/api/events
 ### Get one -> 200 (or 404 if it doesn't exist)
 GET {{base}}/api/events/1
 
+### Live updates for one event (Server-Sent Events): first "hello" {copy}, then "seats" / "stock" / "reset"
+### as people buy. The stream stays open; easier to watch in a terminal: curl -N http://localhost:8080/api/events/1/live
+GET {{base}}/api/events/1/live
+Accept: text/event-stream
+
 ### Health check
 GET {{base}}/actuator/health
 
@@ -250,6 +255,10 @@ Authorization: Bearer {{adminToken}}
 ### Round-trip time to Redis (Upstash)
 GET {{base}}/api/admin/redis/ping
 Authorization: Bearer {{adminToken}}
+
+### Everything Prometheus / Grafana read. Needs METRICS_TOKEN (set it before starting the backend) -> 200, else 401
+GET {{base}}/actuator/prometheus
+Authorization: Bearer your-metrics-token
 
 ### Optimistic retry counter (Micrometer metric)
 GET {{base}}/actuator/metrics/tixrush.purchase.optimistic.retries

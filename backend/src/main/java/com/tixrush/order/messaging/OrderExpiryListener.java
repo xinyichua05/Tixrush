@@ -1,5 +1,6 @@
 package com.tixrush.order.messaging;
 
+import com.tixrush.common.BusinessMetrics;
 import com.tixrush.order.OrderRepository;
 import com.tixrush.order.TicketRelease;
 import com.tixrush.payment.PaymentService;
@@ -24,8 +25,11 @@ public class OrderExpiryListener {
     private final OrderRepository orderRepository;
     private final TicketRelease release;
     private final PaymentService paymentService;
+    private final BusinessMetrics metrics;
 
-    public OrderExpiryListener(OrderRepository orderRepository, TicketRelease release, PaymentService paymentService) {
+    public OrderExpiryListener(OrderRepository orderRepository, TicketRelease release, PaymentService paymentService,
+                               BusinessMetrics metrics) {
+        this.metrics = metrics;
         this.orderRepository = orderRepository;
         this.release = release;
         this.paymentService = paymentService;
@@ -37,6 +41,7 @@ public class OrderExpiryListener {
         if (orderRepository.expireIfPending(message.reservationId()) == 0) {
             return; // paid in time, cancelled, already expired, or deleted by an admin reset
         }
+        metrics.payment("expired");
         release.giveBack(message.eventId(), message.ticketTypeId(), message.userId(), message.reservationId(),
                 message.tickets(), message.hasSeats() ? message.seatIds() : null);
         paymentService.closeOpenAfterCommit(message.reservationId()); // close its Stripe page, if one is open

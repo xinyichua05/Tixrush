@@ -27,9 +27,9 @@ export function Skeleton({ height = 16, width = '100%', radius = 8 }: { height?:
   return <span className="skeleton" style={{ height, width, borderRadius: radius }} aria-hidden="true" />
 }
 
-export function LiveDot({ label = 'Live' }: { label?: string }) {
+export function LiveDot({ label = 'Live', title }: { label?: string; title?: string }) {
   return (
-    <span className="live">
+    <span className="live" title={title}>
       <span className="live-dot" aria-hidden="true" /> {label}
     </span>
   )

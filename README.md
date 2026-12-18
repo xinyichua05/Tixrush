@@ -22,6 +22,7 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
 
 **For fans**
 - **Browse concerts** with live "tickets left" counts.
+- **Watch seats go live:** the seat map greys out a seat the moment anyone holds it, and "N left" drops without a refresh. The server pushes every change (Server-Sent Events); see [Live updates](#live-updates).
 - **Choose a zone** (VIP, CAT 1, Rock Zone…). In seated zones, **pick exact seats on the map** or let TixRush choose the **best seats side by side**.
 - **Get tickets held for 10 minutes** while you pay, with a countdown. If you don't pay in time, or you cancel, they go back on sale automatically.
 - **Pay through Stripe Checkout** in test mode, no real money: by card (`4242 4242 4242 4242`), **FPX** (Malaysian online banking) or **GrabPay**. Methods not switched on in the Stripe Dashboard fall back to card only.
@@ -88,6 +89,76 @@ The test: 500 tickets, 5,000 attempts, 200 concurrent buyers, using k6.
 
 Full details are in [docs/benchmarks.md](docs/benchmarks.md).
 
+## Live updates
+
+The seat map and "N left" used to ask the server every 4–5 seconds. Now the server **pushes** each change, like a live scoreboard:
+
+```
+hold / release seats ─► LiveBus: "event 42, zone 7 changed" ─► Redis pub/sub (one PUBLISH per 100 ms)
+    ─► every backend copy ─► LiveHub reads the current seats + stock from Redis (every 250 ms)
+    ─► only what changed ─► Server-Sent Events ─► each browser on that event
+```
+
+- **SSE, not WebSockets:** the news only flows one way (server → browser). SSE is plain HTTP, passes through every proxy and load balancer, and the browser's `EventSource` reconnects by itself.
+- **Redis pub/sub** lets a seat held on one backend copy reach browsers connected to *any* copy. The messages are only hints ("zone 7 changed"); each copy reads the real state from Redis when it pushes, so hints arriving out of order can never show a taken seat as free.
+- **Coalescing keeps a rush cheap:** changes are collected and pushed every 250 ms. 1,000 holds a second become 4 small messages a second per browser, and 4 Redis reads a second per copy, however many people are watching.
+- **Polling is the safety net:** every 30 s while live, back to every 4–5 s if the stream is down (too many viewers on one copy → 503, server restarting, a proxy that blocks streams). After reconnecting, the browser fetches one fresh picture, so nothing missed is lost.
+
+## Several copies behind a load balancer
+
+Real sites run several copies of the backend, so one copy can crash or be redeployed while the others keep serving. With Docker, TixRush runs **3 copies behind nginx** ([docker-compose.yml](docker-compose.yml), [deploy/nginx.conf](deploy/nginx.conf)); every response says which copy answered (`X-Served-By: app-2`).
+
+```
+               ┌─► app-1 ─┐
+browser ─► nginx ─► app-2 ─┼─► Postgres · Redis · RabbitMQ (shared)
+               └─► app-3 ─┘
+```
+
+Going from one copy to several broke a few things. Each one, and its fix:
+
+| Problem with several copies | Fix |
+|---|---|
+| The 30-second Stripe payment check would run on every copy at once | **ShedLock**: a lock row in Postgres (`shedlock` table) lets one copy run each round; the others skip it |
+| A seat held on copy A wouldn't reach browsers connected to copy B | **Redis pub/sub** ([Live updates](#live-updates)) |
+| Copies starting together both create the admin; the second crashes on the duplicate email | One `INSERT … ON CONFLICT DO NOTHING` instead of "check, then insert" |
+| "This event needs a waiting-room pass" lived in one copy's memory: another copy let people buy **without a pass** | Kept in Redis; each copy caches the answer for 2 s (the buy path stays fast) |
+| The Live Rush's short payment hold lived in one copy's memory | Kept in Redis, same 2 s cache |
+| A real user's Live Rush purchase on copy B never reached the run on copy A | Sent over the same Redis pub/sub channel |
+| The Live Rush run itself (bots, timer, scoreboard) lives in one copy's memory | nginx pins `/api/rush-demo` to one copy (a sticky route); if it dies, the next copy takes over |
+
+Already safe with many copies: stock, seats, the waiting-room line, rate limits, idempotency keys and the event cache all live in Redis; logins are stateless JWTs; RabbitMQ workers on every copy share the queues (each message is handled once); Flyway locks the database while it migrates.
+
+Some jobs must run on **exactly one** copy (the payment check), others on **every** copy (each copy pushes live updates to its own browsers).
+
+**The live site on Render runs one copy**: the free plan can't run more. The code is ready for more; CI proves it on every push by starting all 3 copies, checking that pushes reach streams on every copy, that only one admin was created, and that the site keeps working with one copy stopped.
+
+## Monitoring
+
+Every copy publishes its numbers at `/actuator/prometheus` (Micrometer). **Prometheus** reads them, and a **Grafana** dashboard ([monitoring/grafana/dashboards/tixrush.json](monitoring/grafana/dashboards/tixrush.json)) shows them live:
+
+| Panel | What it tells you |
+|---|---|
+| Orders per second | Every buy attempt by outcome: `held`, `sold_out`, `too_busy`, `rate_limited`, `no_pass`, `conflict` |
+| Requests per second, by copy | How nginx spreads the work |
+| Error rate, response time (p95), % within 250 ms | Is the site healthy and fast? |
+| RabbitMQ queue lengths | Work queues should drain to 0; anything in a `.dlq` queue failed |
+| Fans in the waiting room, live viewers per copy | How many people are here right now |
+| Payments per second, gate scans | `paid` / `expired` / `cancelled`; `admitted` / `already_used` / … |
+| Database connections, Java memory, CPU | Inside each copy (`waiting` > 0 = the DB pool is too small) |
+
+- **Protected by `METRICS_TOKEN`:** Prometheus sends `Authorization: Bearer <token>` (or Basic auth with the token as the password). Without a token set, nobody can read it. The rest of `/actuator` stays admin-only.
+- **Few series on purpose:** response times use 6 buckets (50 ms … 2.5 s) instead of a full histogram, and every metric has a `copy` label. That keeps it well inside Grafana Cloud's free plan.
+
+**With Docker:** `docker compose --profile monitoring up --build`, then open **http://localhost:3000**: Grafana opens on the TixRush dashboard (Prometheus: http://localhost:9090/targets). Start a Practice rush and watch the orders, the waiting-room line and the queues move.
+
+**For the live site (free Grafana Cloud):**
+1. In Render → Environment, set `METRICS_TOKEN` to 40+ random characters and redeploy.
+2. Sign up at [grafana.com](https://grafana.com) (free plan) and open your stack.
+3. **Connections → Add new connection → Metrics Endpoint.** URL `https://tixrush-lx8q.onrender.com/actuator/prometheus`, authentication **Bearer** (or Basic with any username) and the token as the password, scrape every **60 s**. Test and save.
+4. **Dashboards → New → Import**, upload `monitoring/grafana/dashboards/tixrush.json`, and pick the Grafana Cloud Prometheus data source.
+
+Note: reading the metrics every minute keeps the free Render server awake around the clock: about 744 hours a month, just inside Render's 750 free hours. To let it sleep again, pause the Metrics Endpoint job.
+
 ## Tech stack
 
 | Part | Built with |
@@ -98,6 +169,7 @@ Full details are in [docs/benchmarks.md](docs/benchmarks.md).
 | Frontend | React 19, TypeScript, Vite, React Router, TanStack Query |
 | Testing | JUnit + Spring Boot Test + Testcontainers (80+ tests), Vitest + React Testing Library (90+ tests), k6 load tests |
 | Delivery | Docker (one image: website + API), Docker Compose, GitHub Actions CI, Render, Supabase Storage |
+| Monitoring | Micrometer, Prometheus, Grafana (Grafana Cloud for the live site) |
 
 ## Run it with Docker (any computer)
 
@@ -106,21 +178,25 @@ docker compose up --build
 ```
 
 **Open http://localhost:8080.** One command starts the whole system:
-- the app: the React website and the API, from one image
+- **3 copies** of the app (the React website and the API, from one image) behind an **nginx** load balancer
 - PostgreSQL, Redis and RabbitMQ
+
+See which copy answers: `curl -sI http://localhost:8080/api/events | grep X-Served-By` (a few times). Stop one with `docker compose stop app2`: the site keeps working.
 
 The admin login is `admin@tixrush.local` / `admin12345`.
 
 **For real test payments,** put `STRIPE_SECRET_KEY=sk_test_...` in a `.env` file next to `docker-compose.yml`.
 
-**To stop it,** run `docker compose down` (add `-v` to also delete the database).
+**With monitoring:** `docker compose --profile monitoring up --build` also starts Prometheus and Grafana (http://localhost:3000); see [Monitoring](#monitoring).
+
+**To stop it,** run `docker compose down` (add `-v` to also delete the database; add `--profile monitoring` if you started it).
 
 ## How it's tested and shipped
 
 - **Every push runs [CI](.github/workflows/ci.yml) on GitHub Actions:**
   1. **Backend tests** run against throwaway Postgres, Redis and RabbitMQ containers (Testcontainers), so every run starts clean and shares nothing.
   2. **Frontend** lint, tests and a production build.
-  3. **A smoke test** builds the Docker image, starts everything with Compose, and checks the site, the API, a deep link and that developer tools are hidden.
+  3. **A smoke test** builds the Docker image, starts everything with Compose (3 app copies + nginx), and checks the site, the API, a deep link, that developer tools are hidden, that requests are spread over the copies, that a purchase reaches live streams on **every** copy, that Prometheus reads all 3 copies and Grafana loads the dashboard, and that the site survives a copy going down.
 - **The live site:**
   - **Deploy:** Render runs the image and deploys only after CI is green ([render.yaml](render.yaml)).
   - **Database:** Neon (Postgres). Redis and RabbitMQ use their own production instances.
@@ -167,12 +243,19 @@ The first time only, run `npm install` in `frontend` before starting.
 | `scripts\start-backend.cmd` | Loads your secrets and runs the Spring Boot API |
 | `scripts\start-frontend.cmd` | Runs the Vite dev server |
 | `scripts\seed-demo-events.ps1` | Adds 7 sample concerts with ticket types (made-up artists, real Malaysian venues) |
+| `scripts\start-copy2.cmd` | A **second backend copy** (port 8081) with its own website (http://localhost:5174): see below |
 
 **Dev admin login:** `admin@tixrush.local` / `admin12345`.
 
 **Without `STRIPE_SECRET_KEY`,** checkout uses an instant test "Pay now" button instead of Stripe.
 
 **On a company network that inspects HTTPS,** the backend script tells Java to trust the Windows certificate store (`-Djavax.net.ssl.trustStoreType=Windows-ROOT`) so Stripe calls work.
+
+### Two copies on one laptop (no Docker)
+1. Start everything as usual and wait for the backend window to say `Started TixrushApplication`.
+2. Run `scripts\start-copy2.cmd`: backend copy 2 on port 8081, and its own website on http://localhost:5174.
+3. Open http://localhost:5173 and http://localhost:5174 side by side on the same seated event. Hold a seat in one window: it greys out in the other at once, although each window talks to a different copy. Hover the seat map's **Live** pill to see which copy each one uses.
+4. Each log line names its copy (`INFO [copy-2]`). Only one copy runs each 30-second payment check: `scripts\db-shell.ps1`, then `select locked_by, lock_until from shedlock;` shows which.
 
 ### Tests
 
@@ -206,6 +289,9 @@ cd frontend; npm test; npm run lint
 | `DB_POOL_SIZE` | `20` | Max database connections (8 on the free server) |
 | `PORT` | `8080` | Set by the host online; also switches on the "no development secrets" check |
 | `DEV_TOOLS` | `false` | `true` shows the Rush Visualizer and the benchmark endpoints |
+| `INSTANCE_ID` | `local` (Render: its instance id) | The name of this backend copy, shown in live streams (hover the seat map's Live pill) |
+| `LIVE_MAX_CONNECTIONS` | `2000` | Live streams one copy keeps open; more get 503 and the browser polls instead |
+| `METRICS_TOKEN` | *(empty: metrics closed)* | The password Prometheus / Grafana Cloud uses to read `/actuator/prometheus` |
 
 ## API overview
 
@@ -214,6 +300,7 @@ cd frontend; npm test; npm run lint
 | `POST /api/auth/register` → `/register/verify` (`/register/resend`), `POST /api/auth/login` | Public |
 | `POST /api/auth/password/forgot`, `POST /api/auth/password/reset` | Public |
 | `GET /api/events`, `GET /api/events/{id}`, `GET /api/events/{id}/ticket-types/{typeId}/seats` | Public |
+| `GET /api/events/{id}/live` (Server-Sent Events: `hello`, `seats`, `stock`, `reset`) | Public |
 | `POST /api/events/{id}/purchases?strategy=queue` (optional `Idempotency-Key` header) | Logged in, max 5/min |
 | `GET /api/orders/mine`, `GET /api/orders/{rid}`, `POST /api/orders/{rid}/cancel`, `GET /api/orders/{rid}/tickets`, `GET /api/orders/{rid}/tickets.pdf` | Logged in, own orders only |
 | `POST /api/orders/{rid}/checkout`, `POST /api/orders/{rid}/payment/check` | Logged in, own orders only (Stripe) |
@@ -222,15 +309,19 @@ cd frontend; npm test; npm run lint
 | `GET /api/gate/events`, `GET /api/gate/events/{id}/stats`, `POST /api/gate/scan` | Gate staff and admins |
 | `GET/POST/DELETE /api/admin/staff…` | Admin |
 | `POST/PUT/DELETE /api/events…`, `/api/venues…`, `/api/admin/…` | Admin |
+| `GET /actuator/health` | Public |
+| `GET /actuator/prometheus` | `METRICS_TOKEN` (Bearer, or Basic password) |
 
 You can try the raw API with [backend/requests.http](backend/requests.http).
 
 ## Project layout
 
 ```
-backend/    Spring Boot API: event, order, seat, venue, payment, waitingroom, demo (practice rush)
+backend/    Spring Boot API: event, order, seat, venue, payment, waitingroom, live (pushed updates), demo (practice rush)
 frontend/   React website
 loadtest/   k6 scripts for the benchmarks
 scripts/    start/stop helpers and demo data
 docs/       benchmarks, learning notes, screenshots
+deploy/     nginx load balancer config (docker compose)
+monitoring/ Prometheus config + the Grafana dashboard
 ```

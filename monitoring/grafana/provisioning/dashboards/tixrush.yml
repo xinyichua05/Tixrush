@@ -1,0 +1,9 @@
+# Grafana loads every dashboard JSON in /var/lib/grafana/dashboards (= monitoring/grafana/dashboards).
+apiVersion: 1
+providers:
+  - name: tixrush
+    folder: TixRush
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards

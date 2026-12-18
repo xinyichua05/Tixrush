@@ -2,11 +2,12 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buyTicket } from '../api/orders'
 import { getSeatLayout, getTakenSeats } from '../api/seats'
 import type { EventResponse, SeatMapLayout, TicketType } from '../api/types'
 import { tokenStore } from '../auth/tokenStore'
+import { FakeEventSource } from '../test/fakeEventSource'
 import { fakeToken, testQueryClient } from '../test/setup'
 import { SeatMap } from './SeatMap'
 
@@ -104,4 +105,33 @@ describe('SeatMap', () => {
     expect(screen.getByText('A seat you chose was just taken by someone else.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Choose seats to continue' })).toBeDisabled()
   }, 10_000)
+
+  describe('live (the server pushes changes)', () => {
+    beforeEach(() => {
+      FakeEventSource.instances = []
+      vi.stubGlobal('EventSource', FakeEventSource)
+    })
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('a seat someone else just took greys out at once, without asking the server again', async () => {
+      renderMap()
+      await waitFor(() => expect(seat('A', 3)).toBeDisabled())
+      const server = FakeEventSource.latest()
+      expect(server.url).toBe('/api/events/7/live')
+      expect(screen.getByText('Auto-refresh')).toBeInTheDocument()
+
+      server.emit('hello', { copy: 'app-2' })
+      expect(screen.getByText('Live')).toHaveAttribute('title', 'Live updates from server app-2')
+      await waitFor(() => expect(takenApi).toHaveBeenCalledTimes(2)) // one fresh picture on connect
+      await act(() => new Promise((done) => setTimeout(done, 20))) // ...and it has arrived
+      await userEvent.click(seat('B', 6))
+
+      server.emit('seats', { typeId: 2, taken: [16, 1], freed: [3], full: false })
+      await waitFor(() => expect(seat('B', 6)).toBeDisabled()) // React Query re-renders on the next tick
+      expect(seat('A', 1)).toBeDisabled()
+      expect(seat('A', 3)).toBeEnabled() // freed: someone's hold ran out
+      expect(screen.getByText('A seat you chose was just taken by someone else.')).toBeInTheDocument()
+      expect(takenApi).toHaveBeenCalledTimes(2)
+    })
+  })
 })

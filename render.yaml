@@ -42,6 +42,8 @@ services:
         sync: false
       - key: FRONTEND_URL        # https://<your-service>.onrender.com
         sync: false
+      - key: METRICS_TOKEN       # 40+ random characters; Grafana Cloud sends it to read /actuator/prometheus
+        sync: false
       - key: STRIPE_SECRET_KEY   # sk_test_...
         sync: false
       - key: STRIPE_WEBHOOK_SECRET

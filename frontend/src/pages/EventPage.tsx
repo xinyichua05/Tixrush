@@ -13,6 +13,7 @@ import { TicketPicker } from '../components/TicketPicker'
 import { Dialog, ErrorMessage, LiveDot, Skeleton } from '../components/ui'
 import { cityOf } from '../lib/events'
 import { formatDateTime, formatLongDate, formatPrice, formatTime } from '../lib/format'
+import { pollInterval, useLiveEvent } from '../lib/useLiveEvent'
 import { useNow } from '../lib/useNow'
 
 const HOW_IT_WORKS = [
@@ -26,10 +27,12 @@ export function EventPage() {
   const now = useNow(30_000)
   const [mapOpen, setMapOpen] = useState(false)
   const closeMap = useCallback(() => setMapOpen(false), []) // stable, so the dialog doesn't re-run its effects
+  const live = useLiveEvent(id) // "N left" updates the moment anyone buys
   const { data: event, isPending, error } = useQuery({
     queryKey: ['event', id],
     queryFn: () => getEvent(id),
-    refetchInterval: 5000, // the backend caches this for 5 s in Redis, so polling faster is pointless
+    // Only a safety net while live. Without the stream: every 5 s (the backend caches this for 5 s in Redis).
+    refetchInterval: pollInterval(live.status, 5000),
   })
 
   if (isPending) return <EventPageSkeleton />
@@ -108,7 +111,10 @@ export function EventPage() {
         <aside className="purchase glass">
           <div className="purchase-head">
             <span className="purchase-type">{hasTypes ? 'Tickets' : 'Standard ticket'}</span>
-            <LiveDot />
+            <LiveDot
+              label={live.status === 'live' ? 'Live' : 'Updating'}
+              title={live.copy ? `Live updates from server ${live.copy}` : 'Refreshing every few seconds'}
+            />
           </div>
           <div className="purchase-count">
             {soldOut ? (

@@ -380,6 +380,12 @@
 .seat-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 13px; color: var(--ink-2); }
 .seat-legend > span { display: inline-flex; align-items: center; gap: 7px; }
 .seat-legend-price { margin-left: auto; color: var(--muted); }
+/* "Live" = the server pushes seat changes; "Auto-refresh" = the stream is down, so we poll. */
+.seat-live { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.seat-live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.seat-live.is-live { color: var(--good); }
+.seat-live.is-live::before { animation: pulse 1.8s infinite; }
+@media (prefers-reduced-motion: reduce) { .seat-live.is-live::before { animation: none; } }
 .seat-key { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
 .seat-key.is-free { background: var(--seat-color); }
 .seat-key.is-taken { background: var(--border-strong); }

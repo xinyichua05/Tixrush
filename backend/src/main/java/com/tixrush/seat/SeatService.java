@@ -7,6 +7,7 @@ import com.tixrush.common.StockKeys;
 import com.tixrush.event.SoldOutException;
 import com.tixrush.event.TicketType;
 import com.tixrush.event.TicketTypeRepository;
+import com.tixrush.live.LiveBus;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -52,13 +53,16 @@ public class SeatService {
     private final StringRedisTemplate redis;
     private final SeatRepository seatRepository;
     private final TicketTypeRepository ticketTypeRepository;
+    private final LiveBus live;
     /** ticketTypeId -> its seats (empty = a type without numbered seats). Never changes for an id. */
     private final Map<Long, Optional<SeatLayout>> layouts = new ConcurrentHashMap<>();
 
-    public SeatService(StringRedisTemplate redis, SeatRepository seatRepository, TicketTypeRepository ticketTypeRepository) {
+    public SeatService(StringRedisTemplate redis, SeatRepository seatRepository, TicketTypeRepository ticketTypeRepository,
+                       LiveBus live) {
         this.redis = redis;
         this.seatRepository = seatRepository;
         this.ticketTypeRepository = ticketTypeRepository;
+        this.live = live;
     }
 
     /** The seats of this type, or empty if it has no numbered seats. 404 if the type isn't part of the event. */
@@ -133,6 +137,7 @@ public class SeatService {
         seatIds.forEach(id -> args.add(String.valueOf(id)));
         redis.execute(RELEASE, List.of(StockKeys.stock(eventId, ticketTypeId), StockKeys.bought(eventId, userId),
                 StockKeys.seats(eventId, ticketTypeId)), args.toArray());
+        live.changed(eventId, ticketTypeId, true); // every open seat map greys them back in
     }
 
     // ---- helpers ----
@@ -152,7 +157,11 @@ public class SeatService {
             ensureLoaded(layout.eventId(), layout.ticketTypeId());
             r = redis.execute(RESERVE, keys, args.toArray());
         }
-        return r == null ? new Outcome(-1, 0) : new Outcome(r.get(0), r.get(1));
+        Outcome outcome = r == null ? new Outcome(-1, 0) : new Outcome(r.get(0), r.get(1));
+        if (outcome.code == 1) {
+            live.changed(layout.eventId(), layout.ticketTypeId(), true); // every open seat map greys them out
+        }
+        return outcome;
     }
 
     private void failIfNotOk(Outcome outcome, SeatLayout layout) {

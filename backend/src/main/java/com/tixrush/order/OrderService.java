@@ -1,5 +1,6 @@
 package com.tixrush.order;
 
+import com.tixrush.common.BusinessMetrics;
 import com.tixrush.common.ConflictException;
 import com.tixrush.common.NotFoundException;
 import com.tixrush.payment.PaymentService;
@@ -26,9 +27,12 @@ public class OrderService {
     private final PaymentService paymentService;
     private final TicketService ticketService;
     private final OrderEmails orderEmails;
+    private final BusinessMetrics metrics;
 
     public OrderService(OrderRepository orderRepository, SeatRepository seatRepository, TicketRelease release,
-                        PaymentService paymentService, TicketService ticketService, OrderEmails orderEmails) {
+                        PaymentService paymentService, TicketService ticketService, OrderEmails orderEmails,
+                        BusinessMetrics metrics) {
+        this.metrics = metrics;
         this.ticketService = ticketService;
         this.orderEmails = orderEmails;
         this.orderRepository = orderRepository;
@@ -89,6 +93,7 @@ public class OrderService {
                 default -> new ConflictException("This order doesn't need payment.");
             };
         }
+        metrics.payment("paid");
         ticketService.ensureIssued(order); // paid: the e-tickets (signed QR codes) exist from now on
         orderEmails.orderConfirmed(order); // ...and are emailed as a PDF once this commits
         return withSeats(order);
@@ -114,6 +119,7 @@ public class OrderService {
                 default -> new ConflictException("This order can't be cancelled.");
             };
         }
+        metrics.payment("cancelled");
         release.giveBack(order.getEventId(), order.getTicketTypeId(), userId, reservationId,
                 order.getQuantity(), seatIds);
         paymentService.closeOpenAfterCommit(reservationId); // nobody may pay on its Stripe page any more

@@ -8,8 +8,9 @@ export default defineConfig({
     port: 5173,
     // The browser only ever talks to localhost:5173. Vite forwards /api/* to the Spring Boot backend,
     // so to the browser it's all one website (same origin) and the backend needs no CORS setup.
+    // BACKEND_URL picks another backend copy (scripts\start-copy2.cmd: a 2nd website on 5174 -> backend 8081).
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api': process.env.BACKEND_URL ?? 'http://localhost:8080',
     },
   },
   test: {
