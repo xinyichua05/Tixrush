@@ -49,7 +49,9 @@ describe('useLiveEvent', () => {
   })
 
   it('a change that arrives while a fresh list is loading: that (maybe older) answer is dropped and asked again', async () => {
-    void client.fetchQuery({ queryKey: ['seats-taken', 7, 2], queryFn: () => new Promise<number[]>(() => {}) })
+    // A seat list that is still loading. The hook cancels it, so this promise fails with CancelledError:
+    // catch that here (a seat map's useQuery does it in the real app).
+    client.fetchQuery({ queryKey: ['seats-taken', 7, 2], queryFn: () => new Promise<number[]>(() => {}) }).catch(() => {})
     const again = vi.spyOn(client, 'invalidateQueries')
     renderHook(() => useLiveEvent(7), { wrapper })
     FakeEventSource.latest().emit('seats', { typeId: 2, taken: [5], freed: [], full: false })
