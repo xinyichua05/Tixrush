@@ -71,7 +71,7 @@ tixrush:
   admin:
     email: ${ADMIN_EMAIL:admin@tixrush.local}
     password: ${ADMIN_PASSWORD:admin12345}
-  # A PUBLIC gate-staff login so visitors can try the gate scanner (README). STAFF can only scan tickets.
+  # A PUBLIC gate-staff login so visitors can try the gate scanner (README). STAFF can scan tickets, but has no admin rights.
   # Leave DEMO_STAFF_PASSWORD empty to create no demo account.
   demo-staff:
     email: ${DEMO_STAFF_EMAIL:gate@tixrush.local}

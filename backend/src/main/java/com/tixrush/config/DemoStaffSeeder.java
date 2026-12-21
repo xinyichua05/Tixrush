@@ -14,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Creates the demo gate-staff account on startup (README: "Try the gate scanner"), the same way
  * AdminSeeder creates the admin: one INSERT ... ON CONFLICT DO NOTHING, safe with several copies.
  *
- * Why a public password is fine: a STAFF login can only pick a show and scan tickets (/api/gate/**).
- * There is no "change my password" endpoint, and a reset link would go to an address that can't
- * receive mail, so no visitor can lock the others out.
+ * Why a public password is fine: STAFF adds only the gate (/api/gate/**) to what any fan can do; it has
+ * no admin rights. There is no "change my password" endpoint, and a reset link would go to an address
+ * that can't receive mail, so no visitor can lock the others out.
  */
 @Component
 public class DemoStaffSeeder implements ApplicationRunner {

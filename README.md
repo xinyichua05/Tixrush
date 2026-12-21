@@ -2,7 +2,18 @@
 
 [![CI](https://github.com/xinyichua05/Tixrush/actions/workflows/ci.yml/badge.svg)](https://github.com/xinyichua05/Tixrush/actions/workflows/ci.yml)
 
-**Live demo: https://tixrush-lx8q.onrender.com**: it runs on a free server, so the first visit can take about a minute to wake it up. Pay with the Stripe test card `4242 4242 4242 4242`.
+**Live demo: https://tixrush-lx8q.onrender.com**: it runs on a free server, so the first visit can take 1–3 minutes to wake it up. Pay with the Stripe test card `4242 4242 4242 4242`.
+
+![1-minute tour: seats grey out live, pay with Stripe, the PDF ticket email, scanning at the gate](docs/demo.gif)
+
+*The 1-minute tour above shows the whole flow, so you don't have to wait for the free server to wake up: another fan's seats grey out live → paying with Stripe → the confirmation email with the PDF ticket → scanning it at the gate (once in, the second scan is refused).*
+
+> **Try the gate scanner yourself:**
+> 1. On the live demo, buy a ticket (test card `4242 4242 4242 4242`) and open it under **My tickets**.
+> 2. On your phone, open [tixrush-lx8q.onrender.com/gate](https://tixrush-lx8q.onrender.com/gate) and log in as **`gate@tixrush.local`** / **`gate12345`** (a public demo gate-staff account: it can scan tickets, but has no admin rights).
+> 3. Pick the show and a gate name, then point the camera at the QR on your laptop: **Welcome in**. Scan it again: **Already used**.
+>
+> Only one device? Open the gate in a private window and paste the ticket's QR text into the box under the camera (any QR reader, e.g. Chrome's *Search with Google Lens*, can read it off the screen).
 
 **A concert-ticket flash-sale system: thousands of fans, a few hundred seats, one second.**
 
@@ -43,7 +54,7 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
 - **Live numbers** for fans in line, served, holding a ticket, paid and missed out. Bots who don't pay in time lose their tickets back to the line.
 
 **At the door**
-- **Gate scanner (`/gate`)** for gate staff: the phone camera reads the ticket QR, and the screen turns green ("Welcome in") or red ("Already used · 19:42 · Gate A").
+- **Gate scanner (`/gate`)** for gate staff: the phone camera reads the ticket QR, and the screen turns green ("Welcome in") or red ("Already used · 19:42 · Gate A"). Try it with the demo gate-staff login `gate@tixrush.local` / `gate12345`.
 - **Two gates can never let the same ticket in twice:** the database decides with one conditional `UPDATE … WHERE status = 'VALID'`, the same race guard as the payment hold. A test fires 100 simultaneous scans of one ticket from two gates and checks exactly one gets in.
 - Every scan, allowed or not, is logged for audit.
 
@@ -86,7 +97,7 @@ Buy ─► rate limit (Redis) ─► idempotency key ─► reserve stock/seats 
 | v4a Redis atomic counter* | ~557 | ~290 ms | 0 ✅ (but DB stock not updated) |
 | v4 Redis + RabbitMQ queue** | ~900–1,000 (rush only) | ~500–560 ms | 0 ✅ + DB in step, payment hold, idempotency |
 
-The test: 500 tickets, 5,000 attempts, 200 concurrent buyers (k6), all on one laptop.
+The test: 500 tickets, 5,000 attempts, 200 concurrent buyers (k6), all on one laptop. **Check the numbers yourself:** the lab that produced them (all five versions, the k6 scripts and the Rush Visualizer) is kept at the git tag [`benchmark-lab`](https://github.com/xinyichua05/Tixrush/tree/benchmark-lab). See the full results in [docs/benchmarks.md](https://github.com/xinyichua05/Tixrush/blob/benchmark-lab/docs/benchmarks.md), and how to rerun them in [loadtest/README.md](https://github.com/xinyichua05/Tixrush/blob/benchmark-lab/loadtest/README.md).
 - \* Redis runs on Upstash in Singapore, about 20–30 ms per round trip.
 - \*\* RabbitMQ runs on CloudAMQP in Tokyo, about 95 ms per round trip. The queue trades a little latency for:
   - a capped database load
@@ -256,7 +267,7 @@ The first time only, run `npm install` in `frontend` before starting.
 | `scripts\seed-demo-events.ps1` | Adds 7 sample concerts with ticket types (made-up artists, real Malaysian venues) |
 | `scripts\start-copy2.cmd` | A **second backend copy** (port 8081) with its own website (http://localhost:5174): see below |
 
-**Dev admin login:** `admin@tixrush.local` / `admin12345`.
+**Dev admin login:** `admin@tixrush.local` / `admin12345`. **Demo gate staff:** `gate@tixrush.local` / `gate12345`.
 
 **Without `STRIPE_SECRET_KEY`,** checkout uses an instant test "Pay now" button instead of Stripe.
 
@@ -291,6 +302,7 @@ cd frontend; npm test; npm run lint
 | `STRIPE_WEBHOOK_SECRET` | *(empty: webhook off)* | Set when deployed, so Stripe can call `/api/payments/stripe/webhook` |
 | `FRONTEND_URL` | `http://localhost:5173` | Where Stripe sends the buyer back |
 | `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | dev values | **Change these before deploying** |
+| `DEMO_STAFF_EMAIL`, `DEMO_STAFF_PASSWORD` | `gate@tixrush.local`, `gate12345` | A **public** demo gate-staff login, created on startup so visitors can try `/gate`. STAFF can scan tickets but has no admin rights. Empty password = no demo account |
 | `TICKET_SIGNING_PRIVATE_KEY`, `TICKET_SIGNING_PUBLIC_KEY` | dev key pair | Ed25519 keys that sign ticket QR codes. **Make your own before deploying:** `java backend/tools/TicketKeyGen.java` |
 | `RESEND_API_KEY` | *(empty: emails are printed in the backend console)* | [Resend](https://resend.com) API key `re_…`. Required on a server |
 | `EMAIL_FROM` | `TixRush <onboarding@resend.dev>` | Sender. Resend's test sender only delivers to your own Resend account's email: to email anyone, verify a domain in Resend and use e.g. `TixRush <tickets@yourdomain.com>` |
@@ -330,7 +342,7 @@ You can try the raw API with [backend/requests.http](backend/requests.http).
 backend/    Spring Boot API: event, order, seat, venue, payment, waitingroom, live (pushed updates), demo (practice rush)
 frontend/   React website
 scripts/    start/stop helpers and demo data
-docs/       screenshots
+docs/       screenshots, the demo GIF, interview-notes.md (what went wrong in each phase and how it was fixed)
 deploy/     nginx load balancer config (docker compose)
 monitoring/ Prometheus config + the Grafana dashboard
 ```
