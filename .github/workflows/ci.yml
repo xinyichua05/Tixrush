@@ -110,9 +110,6 @@ jobs:
           echo "deep link: served by the website"
           curl -fsS http://localhost:8080/api/events | grep -q '^\['
           echo "api: events list answers"
-          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/visualizer/)
-          test "$code" = "401" || test "$code" = "403"
-          echo "visualizer: hidden ($code)"
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/nope)
           test "$code" != "200"
           echo "unknown api path: $code (not the website)"

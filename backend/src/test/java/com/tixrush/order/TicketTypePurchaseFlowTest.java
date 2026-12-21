@@ -45,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TicketTypePurchaseFlowTest {
 
     @Autowired TicketTypePurchaseService purchase;
-    @Autowired PurchaseService purchaseService;
+    @Autowired QueuePurchaseStrategy queuePurchase;
     @Autowired OrderService orderService;
     @Autowired EventService eventService;
     @Autowired EventRepository eventRepository;
@@ -168,7 +168,7 @@ class TicketTypePurchaseFlowTest {
         }
 
         // "Just a ticket" (the old single-pool way) on an event that sells ticket types.
-        assertThatThrownBy(() -> purchaseService.purchase("queue", eventId, newUser()))
+        assertThatThrownBy(() -> queuePurchase.purchase(eventId, newUser()))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("choose a ticket type");
     }

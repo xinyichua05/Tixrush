@@ -69,7 +69,7 @@ public class OrderCreateListener {
                 int inserted = orderRepository.insertPendingIfAbsent(message.reservationId(), message.eventId(),
                         message.userId(), message.strategy(), message.expiresAt(), message.requestedAt());
                 if (inserted == 1) { // 0 = duplicate delivery, or an order from a stopped practice run
-                    // Keep the DB stock in step with Redis (this was the gap in v4 part 1).
+                    // Keep the DB stock in step with Redis.
                     eventRepository.decrementAvailable(message.eventId());
                 }
                 return;

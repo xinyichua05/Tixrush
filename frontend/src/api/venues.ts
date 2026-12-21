@@ -3,8 +3,6 @@ import type { Venue, VenueInput } from './types'
 
 export const listVenues = () => apiFetch<Venue[]>('/api/venues')
 
-export const getVenue = (id: number) => apiFetch<Venue>(`/api/venues/${id}`)
-
 // Admin only
 export const createVenue = (input: VenueInput) => apiFetch<Venue>('/api/venues', { method: 'POST', body: input })
 

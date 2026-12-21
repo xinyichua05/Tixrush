@@ -2,11 +2,11 @@ import { ApiError, apiFetch } from './client'
 import type { OrderResponse } from './types'
 
 /**
- * Buy with v4 (Redis + RabbitMQ). Answers 202 with status QUEUED and a reservationId.
+ * Buy (Redis + RabbitMQ). Answers 202 with status QUEUED and a reservationId.
  * The Idempotency-Key makes a double-click or a retry return the SAME order instead of a 2nd one.
  */
 export const buyTicket = (eventId: number, idempotencyKey: string, choice?: TicketChoice) =>
-  apiFetch<OrderResponse>(`/api/events/${eventId}/purchases?strategy=queue`, {
+  apiFetch<OrderResponse>(`/api/events/${eventId}/purchases`, {
     method: 'POST',
     headers: { 'Idempotency-Key': idempotencyKey },
     body: choice, // events with ticket types: which type and how many (1-4)

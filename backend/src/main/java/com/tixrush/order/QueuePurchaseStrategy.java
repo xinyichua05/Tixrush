@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * VERSION 4 (complete): REDIS + QUEUE. Like a restaurant that hands you a buzzer.
+ * Buying a ticket for a single-pool event: REDIS + QUEUE. Like a restaurant that hands you a buzzer.
  *
  *   1. Redis: "any ticket left? take one"   (atomic Lua, ~1 network trip)
  *   2. RabbitMQ: "please create this order" (wait for the broker's confirm, ~1 network trip)
@@ -21,7 +21,7 @@ import java.util.UUID;
  * order a moment later, and the order then waits for payment (OrderExpiryListener).
  */
 @Component
-public class QueuePurchaseStrategy implements PurchaseStrategy {
+public class QueuePurchaseStrategy {
 
     private final RedisStockService stock;
     private final OrderPublisher publisher;
@@ -33,12 +33,12 @@ public class QueuePurchaseStrategy implements PurchaseStrategy {
         this.holdPolicy = holdPolicy;
     }
 
-    @Override
+    /** Stored on every order as its "strategy" (the only one left). */
     public String name() {
         return "queue";
     }
 
-    @Override
+    /** Reserve one ticket for this user, or throw SoldOutException. */
     public OrderResponse purchase(Long eventId, Long userId) {
         if (!stock.tryReserve(eventId)) {
             throw new SoldOutException(eventId);

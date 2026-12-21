@@ -163,32 +163,21 @@ Content-Type: application/json
 }
 
 ### ======================= BUYING (any logged-in user) =======================
-### Change the event id to one that exists. strategy = naive | pessimistic | optimistic
-
-### Buy one ticket -> 201, or 409 when sold out
-POST {{base}}/api/events/1/purchases?strategy=pessimistic
-Authorization: Bearer {{userToken}}
+### Change the event id to one that exists.
 
 ### Buy without a token -> 401
-POST {{base}}/api/events/1/purchases?strategy=pessimistic
+POST {{base}}/api/events/1/purchases
 
-### Buy with the Redis counter (version 4) -> 201 / 409
-POST {{base}}/api/events/1/purchases?strategy=redis
-Authorization: Bearer {{userToken}}
-
-### Send this 6 times quickly: the 6th returns 429 + Retry-After (limit = 5 per minute)
-POST {{base}}/api/events/1/purchases?strategy=redis
-Authorization: Bearer {{userToken}}
-
-### v4 complete: Redis + RabbitMQ -> 202 Accepted {reservationId, status: QUEUED, expiresAt}
+### Buy one ticket (Redis + RabbitMQ) -> 202 Accepted {reservationId, status: QUEUED, expiresAt}, 409 when sold out
+### Send it 6 times quickly with new keys: the 6th returns 429 + Retry-After (limit = 5 per minute)
 # @name queueBuy
-POST {{base}}/api/events/1/purchases?strategy=queue
+POST {{base}}/api/events/1/purchases
 Authorization: Bearer {{userToken}}
 Idempotency-Key: demo-click-1
 
 ### Same Idempotency-Key again -> same answer, header "Idempotent-Replayed: true", no 2nd ticket
 ### (change "demo-click-1" to buy another one)
-POST {{base}}/api/events/1/purchases?strategy=queue
+POST {{base}}/api/events/1/purchases
 Authorization: Bearer {{userToken}}
 Idempotency-Key: demo-click-1
 
@@ -212,10 +201,6 @@ Authorization: Bearer {{userToken}}
 
 ### The same tickets as a PDF, one page each (404 while unpaid). Paying also emails this PDF.
 GET {{base}}/api/orders/{{queueBuy.response.body.reservationId}}/tickets.pdf
-Authorization: Bearer {{userToken}}
-
-### Unknown strategy -> 400
-POST {{base}}/api/events/1/purchases?strategy=magic
 Authorization: Bearer {{userToken}}
 
 ### ======================= GATE (gate staff + admins) =======================
@@ -242,27 +227,17 @@ Content-Type: application/json
 GET {{base}}/api/gate/events
 Authorization: Bearer {{userToken}}
 
-### ======================= BENCHMARK ADMIN =======================
-
-### Stats: sold / left / oversold -> 200
-GET {{base}}/api/admin/events/1/stats
-Authorization: Bearer {{adminToken}}
-
-### Reset: delete this event's orders and refill stock -> 204
-POST {{base}}/api/admin/events/1/reset
-Authorization: Bearer {{adminToken}}
-
-### Round-trip time to Redis (Upstash)
-GET {{base}}/api/admin/redis/ping
-Authorization: Bearer {{adminToken}}
+### ======================= MONITORING =======================
 
 ### Everything Prometheus / Grafana read. Needs METRICS_TOKEN (set it before starting the backend) -> 200, else 401
 GET {{base}}/actuator/prometheus
 Authorization: Bearer your-metrics-token
 
-### Optimistic retry counter (Micrometer metric)
-GET {{base}}/actuator/metrics/tixrush.purchase.optimistic.retries
+### One metric by name (admin): buy attempts by outcome
+GET {{base}}/actuator/metrics/tixrush.orders
 Authorization: Bearer {{adminToken}}
+
+### ======================= CLEAN UP =======================
 
 ### Delete as ADMIN -> 204
 DELETE {{base}}/api/events/1

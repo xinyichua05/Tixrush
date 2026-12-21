@@ -13,8 +13,6 @@ services:
       # --- not secret ---
       - key: DB_POOL_SIZE
         value: "8"             # small server + Neon's free plan: few DB connections
-      - key: DEV_TOOLS
-        value: "false"
       # --- secrets: typed in the Render dashboard ---
       - key: DB_URL              # Neon, DIRECT connection: jdbc:postgresql://<host>/<db>?sslmode=require
         sync: false
