@@ -71,6 +71,11 @@ tixrush:
   admin:
     email: ${ADMIN_EMAIL:admin@tixrush.local}
     password: ${ADMIN_PASSWORD:admin12345}
+  # A PUBLIC gate-staff login so visitors can try the gate scanner (README). STAFF can scan tickets, but has no admin rights.
+  # Leave DEMO_STAFF_PASSWORD empty to create no demo account.
+  demo-staff:
+    email: ${DEMO_STAFF_EMAIL:gate@tixrush.local}
+    password: ${DEMO_STAFF_PASSWORD:gate12345}
   # The name of THIS copy of the backend ("app-2"), shown in live streams, logs and metrics.
   # docker compose sets INSTANCE_ID per copy; Render sets RENDER_INSTANCE_ID.
   instance-id: ${INSTANCE_ID:${RENDER_INSTANCE_ID:local}}
