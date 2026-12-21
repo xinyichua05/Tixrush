@@ -6,13 +6,15 @@
 
 **A concert-ticket flash-sale system: thousands of fans, a few hundred seats, one second.**
 
-TixRush is a full-stack ticket shop built to survive the moment a big concert goes on sale. It never oversells. A double-click never creates two orders. Unpaid tickets go back on sale after 10 minutes. Payment runs through Stripe (test mode).
+TixRush is a full-stack ticket shop built to survive the moment a big concert goes on sale. It never oversells. A double-click never creates two orders. Unpaid tickets go back on sale after 10 minutes. Payment runs through Stripe (test mode). Seats grey out live for everyone, every paid ticket is a signed QR code that gate staff scan at the door, and the backend runs as several copies behind a load balancer, with a Grafana dashboard.
 
 ![TixRush home page](docs/screenshots/home.jpg)
 
-| Pick your exact seats | Pay with Stripe before the timer runs out |
+| Pick your exact seats: taken seats grey out live | Pay with Stripe (card, FPX or GrabPay) before the timer runs out |
 |---|---|
-| ![Seat map](docs/screenshots/seat-map.jpg) | ![Checkout](docs/screenshots/checkout.jpg) |
+| ![Seat map with the Live label](docs/screenshots/seat-map.jpg) | ![Checkout](docs/screenshots/checkout.jpg) |
+| **Get a signed QR ticket (also emailed as a PDF)** | **Gate staff scan it: a ticket gets in only once** |
+| ![Paid ticket with QR code](docs/screenshots/ticket.jpg) | ![Gate scanner: Welcome in, then Already used](docs/screenshots/gate.jpg) |
 
 **Practice rush:** race 2,000 virtual fans for 100 tickets, through a waiting room, to see how a real ticket war feels.
 
@@ -22,7 +24,7 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
 
 **For fans**
 - **Browse concerts** with live "tickets left" counts.
-- **Watch seats go live:** the seat map greys out a seat the moment anyone holds it, and "N left" drops without a refresh. The server pushes every change (Server-Sent Events); see [Live updates](#live-updates).
+- **Watch seats go live:** the seat map greys out a seat the moment anyone holds it, and "N left" drops without a refresh. A **● Live** label shows the connection is on. The server pushes every change (Server-Sent Events); see [Live updates](#live-updates).
 - **Choose a zone** (VIP, CAT 1, Rock Zone…). In seated zones, **pick exact seats on the map** or let TixRush choose the **best seats side by side**.
 - **Get tickets held for 10 minutes** while you pay, with a countdown. If you don't pay in time, or you cancel, they go back on sale automatically.
 - **Pay through Stripe Checkout** in test mode, no real money: by card (`4242 4242 4242 4242`), **FPX** (Malaysian online banking) or **GrabPay**. Methods not switched on in the Stripe Dashboard fall back to card only.
@@ -49,6 +51,12 @@ TixRush is a full-stack ticket shop built to survive the moment a big concert go
 - **Gate staff:** make any account a STAFF member (the third role, next to USER and ADMIN) or turn it back.
 - **Create, edit and delete events**, with a poster image and ticket types.
 - **Venues** with zones and seating plans (rows × seats), reused across events.
+
+**Behind the scenes**
+- **Several copies behind a load balancer:** with Docker, 3 backend copies run behind nginx. A seat held on one copy shows up live for browsers on every copy, and the site keeps working when a copy goes down. See [Several copies behind a load balancer](#several-copies-behind-a-load-balancer).
+- **Jobs that must run once do:** the 30-second Stripe payment check runs on one copy at a time (ShedLock), and shared state lives in Redis, not in one copy's memory.
+- **A live monitoring dashboard:** Prometheus + Grafana show orders per second, errors, response times, queue lengths, the waiting-room line and live viewers per copy. See [Monitoring](#monitoring).
+- **Checked on every push:** GitHub Actions runs every test, builds the Docker image, starts all 3 copies with monitoring, and checks them before Render deploys.
 
 ## How a purchase survives the rush
 
