@@ -217,6 +217,20 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    void seededDemoStaff_canUseTheGate_butNotTheAdminPages() throws Exception {
+        assertThat(jdbc.sql("select role from users where email = 'gate@tixrush.local'").query(String.class).single())
+                .isEqualTo("STAFF");
+        String token = login(creds("gate@tixrush.local", "gate12345"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/gate/events")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/admin/staff")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void wrongPassword_returns401() throws Exception {
         post("/api/auth/login", creds("admin@tixrush.local", "wrong-password"))
                 .andExpect(status().isUnauthorized())
